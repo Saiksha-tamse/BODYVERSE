@@ -246,6 +246,7 @@ window.BodyverseStorage = (function () {
     const targets = getDefaultTargets(formData.activityLevel, Number(formData.weightKg));
     const profile = normalizeProfile({
       name: formData.name.trim(),
+      email: (formData.email || '').trim().toLowerCase(),
       age: Number(formData.age),
       heightCm: Number(formData.heightCm),
       weightKg: Number(formData.weightKg),
@@ -282,7 +283,46 @@ window.BodyverseStorage = (function () {
       isDemoMode: false
     };
     saveState(next);
+    saveLocalAccount(next, formData.password || '');
     return next;
+  }
+
+  function saveLocalAccount(state, password) {
+    try {
+      const key = 'bodyverse_local_accounts';
+      const raw = localStorage.getItem(key);
+      const accounts = raw ? JSON.parse(raw) : [];
+      const ident = (state.profile?.email || state.profile?.name || '').toLowerCase();
+      if (!ident) return;
+      const filtered = accounts.filter((a) => a.identifier !== ident);
+      filtered.unshift({
+        identifier: ident,
+        name: (state.profile?.name || '').toLowerCase(),
+        password: password || '',
+        state
+      });
+      localStorage.setItem(key, JSON.stringify(filtered.slice(0, 10)));
+    } catch (e) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function loginLocalAccount(identifier, password) {
+    try {
+      const key = 'bodyverse_local_accounts';
+      const raw = localStorage.getItem(key);
+      const accounts = raw ? JSON.parse(raw) : [];
+      const ident = (identifier || '').trim().toLowerCase();
+      const found = accounts.find((a) => a.identifier === ident || a.name === ident);
+      if (!found) return null;
+      if (found.password && found.password !== (password || '')) {
+        return { error: 'Incorrect password.' };
+      }
+      saveState(found.state);
+      return { state: loadState() };
+    } catch (e) {
+      return null;
+    }
   }
 
   function updateProfile(state, updatedFields) {
@@ -366,6 +406,7 @@ window.BodyverseStorage = (function () {
     createDemoState,
     resetAllData,
     saveOnboardingProfile,
+    loginLocalAccount,
     updateProfile,
     upsertDailyLog,
     deleteDailyLog,

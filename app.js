@@ -92,18 +92,67 @@
       showToast('Sample profile loaded.', 'success');
     };
 
-    const handleSaveOnboarding = (formData) => {
+    const handleSaveOnboarding = async (formData) => {
       const next = Storage.saveOnboardingProfile(formData);
-      const pid = `user-${Date.now()}`;
-      if (API) API.setProfileId(pid);
-      setAppState(next);
+      if (API && backendStatus.connected) {
+        const reg = await API.registerUser(formData.email || '', formData.password || '', next);
+        if (reg.ok && reg.profileId) {
+          API.setProfileId(reg.profileId);
+          Storage.saveState(reg.state);
+          setAppState(Storage.loadState());
+          API.listProfiles().then((profiles) => setBackendStatus((s) => ({ ...s, profiles })));
+        } else {
+          const pid = `user-${Date.now()}`;
+          API.setProfileId(pid);
+          setAppState(next);
+          API.syncFullState(next, pid).then(() => API.listProfiles().then((profiles) => setBackendStatus((s) => ({ ...s, profiles }))));
+        }
+      } else {
+        setAppState(next);
+      }
       setOnboardingOpen(false);
       setActivePage('dashboard');
       setViewMode('app');
+      showToast(`Account created for ${next.profile.name}!`, 'success');
+    };
+
+    const handleLogin = async ({ identifier, password }) => {
       if (API && backendStatus.connected) {
-        API.syncFullState(next, pid).then(() => API.listProfiles().then((profiles) => setBackendStatus((s) => ({ ...s, profiles }))));
+        const res = await API.loginUser(identifier, password);
+        if (res.ok && res.state) {
+          API.setProfileId(res.profileId);
+          Storage.saveState(res.state);
+          setAppState(Storage.loadState());
+          setActivePage('dashboard');
+          setViewMode('app');
+          showToast(`Welcome back, ${res.state.profile?.name || 'User'}!`, 'success');
+          return { ok: true };
+        }
+        if (res.error) {
+          return { ok: false, error: res.error };
+        }
       }
-      showToast(`Profile created for ${next.profile.name}!`, 'success');
+      const localRes = Storage.loginLocalAccount(identifier, password);
+      if (localRes && localRes.state) {
+        setAppState(localRes.state);
+        setActivePage('dashboard');
+        setViewMode('app');
+        showToast(`Welcome back, ${localRes.state.profile?.name || 'User'}!`, 'success');
+        return { ok: true };
+      }
+      if (localRes && localRes.error) {
+        return { ok: false, error: localRes.error };
+      }
+      return { ok: false, error: 'No account found with that email or name.' };
+    };
+
+    const handleLogout = () => {
+      const fresh = Storage.resetAllData();
+      if (API) API.setProfileId('default');
+      setAppState(fresh);
+      setViewMode('landing');
+      setActivePage('dashboard');
+      showToast('Logged out. You can Login or register as a New User.', 'info');
     };
 
     const handleSelectServerProfile = async (profileId) => {
@@ -223,6 +272,7 @@
             onImportProfile={handleImportProfile}
             backendStatus={backendStatus}
             onSelectServerProfile={handleSelectServerProfile}
+            onLogin={handleLogin}
           />
           <OnboardingModal
             isOpen={onboardingOpen}
@@ -282,9 +332,12 @@
             </div>
             {isDemoMode && (
               <button type="button" onClick={() => setOnboardingOpen(true)} className="text-[#0F8B79] dark:text-[#35C6B0] font-bold hover:underline block">
-                Create Your Own Profile →
+                New User? Create Account →
               </button>
             )}
+            <button type="button" onClick={handleLogout} className="bv-muted hover:bv-text underline block">
+              Logout / Switch Account
+            </button>
           </div>
         </aside>
 

@@ -4,7 +4,7 @@
  */
 
 window.BodyverseEntry = (function () {
-  const { useState } = React;
+  const { useState, useEffect } = React;
   const { Icon } = window.BodyverseIcons;
   const { AnatomyTwinSVG } = window.BodyverseAnatomy;
   const { SYSTEMS } = window.BodyverseData;
@@ -46,12 +46,35 @@ window.BodyverseEntry = (function () {
     onLaunchDemo,
     onImportProfile,
     backendStatus,
-    onSelectServerProfile
+    onSelectServerProfile,
+    onLogin
   }) {
     const [previewSystem, setPreviewSystem] = useState('cardiovascular');
-    const [existingModalOpen, setExistingModalOpen] = useState(false);
+    const [loginModalOpen, setLoginModalOpen] = useState(false);
+    const [loginIdentifier, setLoginIdentifier] = useState('');
+    const [loginPassword, setLoginPassword] = useState('');
+    const [loginError, setLoginError] = useState('');
+    const [loginBusy, setLoginBusy] = useState(false);
     const [importError, setImportError] = useState('');
     const activeSys = SYSTEMS[previewSystem];
+
+    const handleLoginSubmit = async (e) => {
+      e.preventDefault();
+      if (!loginIdentifier.trim()) {
+        setLoginError('Please enter your email or name.');
+        return;
+      }
+      setLoginError('');
+      setLoginBusy(true);
+      const res = onLogin ? await onLogin({ identifier: loginIdentifier.trim(), password: loginPassword }) : { ok: false, error: 'Login unavailable.' };
+      setLoginBusy(false);
+      if (res && res.ok) {
+        setLoginModalOpen(false);
+        setLoginPassword('');
+      } else {
+        setLoginError((res && res.error) || 'Could not find that account. Check your details or sign up as a New User.');
+      }
+    };
 
     const handleFileRestore = (e) => {
       const file = e.target.files?.[0];
@@ -65,7 +88,7 @@ window.BodyverseEntry = (function () {
             return;
           }
           setImportError('');
-          setExistingModalOpen(false);
+          setLoginModalOpen(false);
           onImportProfile(parsed);
         } catch (err) {
           setImportError('Could not read this file. Please choose a valid JSON backup.');
@@ -92,18 +115,18 @@ window.BodyverseEntry = (function () {
               </button>
               <button
                 type="button"
-                onClick={() => (hasProfile ? onGoDashboard() : setExistingModalOpen(true))}
+                onClick={() => setLoginModalOpen(true)}
                 className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bv-btn-secondary flex items-center gap-1.5"
               >
                 <Icon name="user" size={15} className="text-[#35C6B0]" />
-                <span>{hasProfile ? `My Profile (${profileName})` : 'Access Profile'}</span>
+                <span>{hasProfile ? 'Switch / Login' : 'Login'}</span>
               </button>
               <button
                 type="button"
                 onClick={hasProfile ? onGoDashboard : onGetStarted}
                 className="px-4 py-2 rounded-xl text-xs sm:text-sm bv-btn-primary flex items-center gap-1.5"
               >
-                <span>{hasProfile ? 'Open App' : 'Get Started'}</span>
+                <span>{hasProfile ? `Open App (${profileName})` : 'New User'}</span>
                 <Icon name="arrowRight" size={15} />
               </button>
             </div>
@@ -135,17 +158,26 @@ window.BodyverseEntry = (function () {
                   onClick={hasProfile ? onGoDashboard : onGetStarted}
                   className="px-7 py-3.5 rounded-2xl text-sm sm:text-base bv-btn-primary flex items-center gap-2"
                 >
-                  <span>{hasProfile ? 'Go to Home' : 'Get Started'}</span>
+                  <span>{hasProfile ? `Continue as ${profileName}` : 'New User'}</span>
                   <Icon name="arrowRight" size={17} />
                 </button>
                 <button
                   type="button"
-                  onClick={() => (hasProfile ? onGoDashboard() : setExistingModalOpen(true))}
-                  className="px-5 py-3.5 rounded-2xl font-semibold text-sm bv-btn-secondary flex items-center gap-2"
+                  onClick={() => setLoginModalOpen(true)}
+                  className="px-6 py-3.5 rounded-2xl font-semibold text-sm sm:text-base bv-btn-secondary flex items-center gap-2"
                 >
                   <Icon name="user" size={16} className="text-[#35C6B0]" />
-                  <span>{hasProfile ? `Continue as ${profileName}` : 'Existing User? Access Profile'}</span>
+                  <span>Login</span>
                 </button>
+                {hasProfile && (
+                  <button
+                    type="button"
+                    onClick={onGetStarted}
+                    className="px-4 py-3.5 rounded-2xl font-semibold text-sm bv-btn-secondary"
+                  >
+                    + New User
+                  </button>
+                )}
               </div>
             </div>
 
@@ -193,34 +225,80 @@ window.BodyverseEntry = (function () {
           </section>
         </main>
 
-        {/* Existing User Modal */}
-        {existingModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bv-card rounded-3xl w-full max-w-md p-6 space-y-4">
+        {/* Login Modal */}
+        {loginModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+            <div className="bv-card rounded-3xl w-full max-w-md p-6 space-y-4 max-h-[92vh] overflow-y-auto">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-extrabold bv-text">Access Your Profile</h2>
-                  <p className="text-xs bv-muted mt-0.5">Restore a saved backup or try a sample profile first.</p>
+                  <h2 className="text-lg font-extrabold bv-text">Login to BODYVERSE</h2>
+                  <p className="text-xs bv-muted mt-0.5">Sign in with your account, restore a backup, or try a sample profile.</p>
                 </div>
-                <button type="button" onClick={() => setExistingModalOpen(false)} className="p-1.5 bv-muted">
+                <button type="button" onClick={() => setLoginModalOpen(false)} className="p-1.5 bv-muted">
                   <Icon name="x" size={18} />
                 </button>
               </div>
-              {importError && <div className="rounded-xl bv-badge-peach p-3 text-xs">{importError}</div>}
-              <div className="space-y-3 text-xs">
+
+              {(loginError || importError) && (
+                <div className="rounded-xl bv-badge-peach p-3 text-xs">{loginError || importError}</div>
+              )}
+
+              <form onSubmit={handleLoginSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-bold bv-text mb-1">Email or Name</label>
+                  <input
+                    type="text"
+                    value={loginIdentifier}
+                    onChange={(e) => setLoginIdentifier(e.target.value)}
+                    placeholder="e.g., priya@email.com or Priya"
+                    className="w-full px-3.5 py-2.5 rounded-xl bv-input text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold bv-text mb-1">Password</label>
+                  <input
+                    type="password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full px-3.5 py-2.5 rounded-xl bv-input text-sm"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginModalOpen(false);
+                      onGetStarted();
+                    }}
+                    className="text-xs font-bold text-[#0F8B79] dark:text-[#35C6B0] hover:underline"
+                  >
+                    New User? Create Account →
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loginBusy}
+                    className="px-5 py-2.5 rounded-xl bv-btn-primary text-xs font-bold"
+                  >
+                    {loginBusy ? 'Logging in...' : 'Login'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2.5 pt-2 border-t border-[var(--bv-border)] text-xs">
                 {backendStatus?.connected && backendStatus.profiles?.length > 0 && (
-                  <div className="rounded-2xl bv-card-soft p-4 space-y-2">
+                  <div className="rounded-2xl bv-card-soft p-3.5 space-y-2">
                     <div className="font-bold bv-text flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                      <span>Saved Profiles in Database</span>
+                      <span>Quick Select Saved Profile</span>
                     </div>
-                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                      {backendStatus.profiles.map((p) => (
+                    <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                      {backendStatus.profiles.filter((p) => !p.hasPassword).map((p) => (
                         <button
                           key={p.id}
                           type="button"
                           onClick={() => {
-                            setExistingModalOpen(false);
+                            setLoginModalOpen(false);
                             onSelectServerProfile && onSelectServerProfile(p.id);
                           }}
                           className="w-full text-left px-3 py-2 rounded-xl bv-btn-secondary flex items-center justify-between"
@@ -232,29 +310,28 @@ window.BodyverseEntry = (function () {
                           <span className="text-[#35C6B0] font-bold">Open →</span>
                         </button>
                       ))}
+                      {backendStatus.profiles.every((p) => p.hasPassword) && (
+                        <div className="bv-muted text-[11px]">Password-protected accounts require login above.</div>
+                      )}
                     </div>
                   </div>
                 )}
-                <div className="rounded-2xl bv-card-soft p-4 space-y-2">
-                  <div className="font-bold bv-text">Restore from Backup (.json)</div>
-                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bv-btn-secondary font-semibold cursor-pointer">
-                    <Icon name="upload" size={14} className="text-[#35C6B0]" />
-                    <span>Upload Backup File</span>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bv-btn-secondary font-semibold cursor-pointer">
+                    <Icon name="upload" size={13} className="text-[#35C6B0]" />
+                    <span>Restore Backup (.json)</span>
                     <input type="file" accept=".json,application/json" onChange={handleFileRestore} className="hidden" />
                   </label>
-                </div>
-                <div className="rounded-2xl bv-card-soft p-4 space-y-2">
-                  <div className="font-bold bv-text">Try Sample Profile</div>
-                  <p className="bv-muted">Explore BODYVERSE with 7 days of sample meals & habits (separate from real user data).</p>
                   <button
                     type="button"
                     onClick={() => {
-                      setExistingModalOpen(false);
+                      setLoginModalOpen(false);
                       onLaunchDemo();
                     }}
-                    className="px-4 py-2 rounded-xl bv-btn-primary"
+                    className="px-3 py-2 rounded-xl bv-btn-secondary font-semibold text-[#0F8B79] dark:text-[#35C6B0]"
                   >
-                    Load Sample Profile
+                    Try Sample Profile
                   </button>
                 </div>
               </div>
@@ -274,6 +351,8 @@ window.BodyverseEntry = (function () {
 
     const [form, setForm] = useState({
       name: initialProfile?.name || '',
+      email: initialProfile?.email || '',
+      password: '',
       age: initialProfile?.age || 24,
       heightCm: initialProfile?.heightCm || 168,
       weightKg: initialProfile?.weightKg || 65,
@@ -304,6 +383,13 @@ window.BodyverseEntry = (function () {
     const [reportConsent, setReportConsent] = useState(false);
     const [pendingReport, setPendingReport] = useState(null);
     const [manualReportSummary, setManualReportSummary] = useState('');
+
+    useEffect(() => {
+      if (isOpen) {
+        setStep(1);
+        setError('');
+      }
+    }, [isOpen]);
 
     if (!isOpen) return null;
 
@@ -391,7 +477,7 @@ window.BodyverseEntry = (function () {
                 Step {displayStep} of {totalSteps}
               </span>
               <h2 className="text-xl font-extrabold bv-text mt-0.5">
-                {step === 1 && 'Basic Personal Profile'}
+                {step === 1 && 'New User — Create Your Profile'}
                 {step === 2 && 'Medical History & Medicines (Optional)'}
                 {step === 3 && 'Menstrual Health (Optional)'}
                 {step === 4 && 'Your Personal Daily Guides'}
@@ -427,6 +513,26 @@ window.BodyverseEntry = (function () {
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="e.g., Priya, Aarav"
                   className={`w-full px-3.5 py-2.5 rounded-xl bv-input text-sm ${error && !form.name.trim() ? 'border-rose-500' : ''}`}
+                />
+              </div>
+              <div>
+                <label className="block font-bold bv-text mb-1">Email (for Login)</label>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="e.g., priya@email.com"
+                  className="w-full px-3.5 py-2 rounded-xl bv-input text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-bold bv-text mb-1">Password (for Login)</label>
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Create a password"
+                  className="w-full px-3.5 py-2 rounded-xl bv-input text-sm"
                 />
               </div>
               <div>

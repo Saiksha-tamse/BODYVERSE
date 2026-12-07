@@ -4,8 +4,10 @@ Stores user profiles, daily logs (meals + lifestyle), physical measurements,
 optional daily routines, and AI companion chat history.
 """
 
+import hashlib
 import json
 import os
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 
@@ -35,6 +37,8 @@ def init_db():
             CREATE TABLE IF NOT EXISTS profiles (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
+                email TEXT,
+                password_hash TEXT,
                 age INTEGER,
                 height_cm REAL,
                 weight_kg REAL,
@@ -82,9 +86,91 @@ def init_db():
             );
             """
         )
+        # Safe migration for existing databases
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(profiles)").fetchall()}
+        if "email" not in cols:
+            conn.execute("ALTER TABLE profiles ADD COLUMN email TEXT;")
+        if "password_hash" not in cols:
+            conn.execute("ALTER TABLE profiles ADD COLUMN password_hash TEXT;")
         conn.commit()
     finally:
         conn.close()
+
+
+def hash_password(password):
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+    return f"{salt}${digest}"
+
+
+def verify_password(password, stored_hash):
+    if not stored_hash or "$" not in stored_hash:
+        return False
+    salt, expected = stored_hash.split("$", 1)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+    return secrets.compare_digest(digest, expected)
+
+
+def find_profile_by_identifier(identifier):
+    ident = (identifier or "").strip().lower()
+    if not ident:
+        return None
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            """
+            SELECT * FROM profiles
+            WHERE lower(coalesce(email, '')) = ? OR lower(name) = ? OR id = ?
+            ORDER BY updated_at DESC LIMIT 1
+            """,
+            (ident, ident, identifier.strip()),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def register_user(email, password, state_dict):
+    profile = state_dict.get("profile") or {}
+    clean_email = (email or "").strip().lower()
+    if clean_email:
+        existing = find_profile_by_identifier(clean_email)
+        if existing:
+            raise ValueError("An account with this email already exists. Please log in instead.")
+
+    pid = f"user-{secrets.token_hex(6)}"
+    profile_copy = dict(profile)
+    profile_copy["email"] = clean_email
+    profile_copy["id"] = pid
+
+    state_copy = dict(state_dict)
+    state_copy["profile"] = profile_copy
+    state_copy["isDemoMode"] = False
+    saved = save_full_state(pid, state_copy)
+
+    if password:
+        conn = get_conn()
+        try:
+            conn.execute(
+                "UPDATE profiles SET email = ?, password_hash = ? WHERE id = ?",
+                (clean_email or None, hash_password(password), pid),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    return pid, saved
+
+
+def authenticate_user(identifier, password):
+    row = find_profile_by_identifier(identifier)
+    if not row:
+        return None, "No account found with that email or name."
+    stored_hash = row.get("password_hash")
+    if stored_hash:
+        if not password or not verify_password(password, stored_hash):
+            return None, "Incorrect password. Please try again."
+    return row["id"], get_full_state(row["id"])
 
 
 def _sort_logs_desc(items, key="date"):
@@ -96,7 +182,7 @@ def list_profiles():
     try:
         rows = conn.execute(
             """
-            SELECT p.id, p.name, p.age, p.fitness_goal, p.is_demo, p.updated_at,
+            SELECT p.id, p.name, p.email, p.password_hash, p.age, p.fitness_goal, p.is_demo, p.updated_at,
                    (SELECT COUNT(*) FROM daily_logs d WHERE d.profile_id = p.id) AS logs_count
             FROM profiles p
             ORDER BY p.updated_at DESC
@@ -106,6 +192,8 @@ def list_profiles():
             {
                 "id": r["id"],
                 "name": r["name"],
+                "email": r["email"] or "",
+                "hasPassword": bool(r["password_hash"]),
                 "age": r["age"],
                 "fitnessGoal": r["fitness_goal"],
                 "isDemo": bool(r["is_demo"]),

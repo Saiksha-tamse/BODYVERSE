@@ -103,6 +103,24 @@ class BodyverseHandler(http.server.SimpleHTTPRequestHandler):
             body = self._read_json_body()
             profile_id = self._get_profile_id(qs, body)
 
+            if parsed.path == "/api/auth/register":
+                email = body.get("email", "")
+                password = body.get("password", "")
+                state_payload = body.get("state") or {"profile": body.get("profile")}
+                try:
+                    pid, saved_state = db.register_user(email, password, state_payload)
+                    return self._send_json(201, {"ok": True, "profileId": pid, "state": saved_state})
+                except ValueError as err:
+                    return self._send_json(409, {"ok": False, "error": str(err)})
+
+            if parsed.path == "/api/auth/login":
+                identifier = body.get("identifier") or body.get("email") or ""
+                password = body.get("password", "")
+                pid, result = db.authenticate_user(identifier, password)
+                if not pid:
+                    return self._send_json(401, {"ok": False, "error": result})
+                return self._send_json(200, {"ok": True, "profileId": pid, "state": result})
+
             if parsed.path == "/api/profile":
                 profile = body.get("profile") if "profile" in body else body
                 is_demo = bool(body.get("isDemoMode", False))

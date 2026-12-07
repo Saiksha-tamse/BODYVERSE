@@ -113,6 +113,33 @@ window.BodyverseAPI = (function () {
     return res.ok ? res.data : null;
   }
 
+  async function registerUser(email, password, state) {
+    const res = await request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, state })
+    });
+    if (res.ok) return { ok: true, ...res.data };
+    // Try extracting error from non-2xx JSON
+    return { ok: false, offline: res.offline, status: res.status };
+  }
+
+  async function loginUser(identifier, password) {
+    const base = getBaseUrl();
+    if (base === null) return { ok: false, offline: true };
+    try {
+      const res = await fetch(`${base}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password })
+      });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data.error || 'Login failed.' };
+      return { ok: true, ...data };
+    } catch (err) {
+      return { ok: false, offline: true, error: err?.message };
+    }
+  }
+
   async function saveProfile(profile, isDemoMode, profileId) {
     const pid = profileId || profile?.id || getProfileId();
     const res = await request(`/api/profile?profileId=${encodeURIComponent(pid)}`, {
@@ -183,6 +210,8 @@ window.BodyverseAPI = (function () {
     listProfiles,
     fetchState,
     syncFullState,
+    registerUser,
+    loginUser,
     saveProfile,
     upsertDailyLog,
     deleteDailyLog,
