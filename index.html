@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BODYVERSE — Your Life. Your Body. Your Health.</title>
+  <meta name="description" content="Your daily lifestyle affects your body. BODYVERSE helps you understand the connection in simple, everyday language." />
+  <meta name="theme-color" content="#030712" />
+
+  <!-- Favicon SVG -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322d3ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='22 12 18 12 15 21 9 3 6 12 2 12'/%3E%3C/svg%3E" />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Custom Stylesheet -->
+  <link rel="stylesheet" href="css/styles.css" />
+
+  <!-- React 18 & ReactDOM 18 -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+
+  <!-- Babel Standalone -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-[#030712] text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+  <div id="root">
+    <div class="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-[#030712]">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-violet-600 animate-pulse flex items-center justify-center text-white mb-4">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+      </div>
+      <h2 class="text-xl font-extrabold text-white tracking-tight">BODY<span class="text-cyan-400">VERSE</span></h2>
+      <p class="text-xs text-slate-400 mt-1">Loading your health guide...</p>
+    </div>
+  </div>
+
+  <!-- Data & Engine Modules -->
+  <script src="data/foodDatabase.js"></script>
+  <script src="data/demoData.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/twinEngine.js"></script>
+
+  <!-- UI Components -->
+  <script type="text/babel" src="components/Icons.js"></script>
+  <script type="text/babel" src="components/Charts.js"></script>
+  <script type="text/babel" src="components/AnatomyTwinSVG.js"></script>
+  <script type="text/babel" src="components/LandingAndOnboarding.js"></script>
+  <script type="text/babel" src="components/CorePages.js"></script>
+  <script type="text/babel" src="components/InnovationPages.js"></script>
+  <script type="text/babel" src="components/InsightsAndProfilePages.js"></script>
+
+  <!-- Main Application Entry -->
+  <script type="text/babel" src="app.js"></script>
+</body>
+</html>
