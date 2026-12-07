@@ -1,324 +1,60 @@
 /**
- * BODYVERSE - Simplified Everyday Pages:
- * 7. EvolutionPage ("My Timeline")
- * 8. RecommendationsPage ("Tips for You")
- * 9. ProfilePage ("My Profile")
+ * BODYVERSE - My Profile Page
+ * Includes:
+ * - Personal details & daily targets
+ * - Medical History (conditions, PDF/image upload with consent & confirm, current medicines)
+ * - Female-only Menstrual Health & Cycle History Tracking
+ * - Clean data export/reset (Hackathon Demo panel removed as requested)
  */
 
 window.BodyverseInsightsPages = (function () {
   const { useState } = React;
   const { Icon } = window.BodyverseIcons;
-  const { LineTrendChart, BarComparisonChart } = window.BodyverseCharts;
-  const { SYSTEMS } = window.BodyverseData;
-  const Engine = window.BodyverseEngine;
 
-  /* ========================================================================
-     7. MY TIMELINE (BODY EVOLUTION OVER TIME)
-     ======================================================================== */
-  function EvolutionPage({ profile, dailyLogs, onDeleteLog, onNavigate }) {
-    const [range, setRange] = useState('14d');
-    const sortedAsc = [...dailyLogs].reverse();
-    const sliceCount = range === '7d' ? 7 : range === '14d' ? 14 : 30;
-    const windowLogs = sortedAsc.slice(-sliceCount);
+  const CONDITION_OPTIONS = [
+    'Diabetes', 'Hypertension (High BP)', 'Thyroid Disorder', 'PCOS',
+    'High Cholesterol', 'Asthma', 'Anemia', 'Acid Reflux / GERD', 'Joint / Knee Pain'
+  ];
+  const ALLERGY_OPTIONS = ['Nuts', 'Peanuts', 'Dairy / Lactose', 'Gluten / Wheat', 'Eggs', 'Fish / Seafood', 'Soy'];
+  const SYMPTOM_OPTIONS = ['Cramps', 'Fatigue', 'Bloating', 'Headache', 'Mood changes', 'None'];
 
-    const [compareA, setCompareA] = useState(dailyLogs[dailyLogs.length - 1]?.date || dailyLogs[0]?.date || '');
-    const [compareB, setCompareB] = useState(dailyLogs[0]?.date || '');
-
-    const logA = dailyLogs.find((l) => l.date === compareA) || dailyLogs[dailyLogs.length - 1];
-    const logB = dailyLogs.find((l) => l.date === compareB) || dailyLogs[0];
-
-    const scoreA = Engine.scoreDayPillars(logA, profile);
-    const scoreB = Engine.scoreDayPillars(logB, profile);
-
-    const labels = windowLogs.map((l) => l.date.slice(5));
-    const evolutionDatasets = [
-      {
-        label: 'Daily Balance',
-        data: windowLogs.map((l) => Engine.scoreDayPillars(l, profile).overall),
-        borderColor: '#22d3ee',
-        backgroundColor: 'rgba(34, 211, 238, 0.14)',
-        fill: true,
-        tension: 0.35
-      },
-      {
-        label: 'Sleep',
-        data: windowLogs.map((l) => Engine.scoreDayPillars(l, profile).sleep),
-        borderColor: '#a855f7',
-        tension: 0.35
-      }
-    ];
-
-    const stepBarDatasets = [
-      {
-        label: 'Daily Steps',
-        data: windowLogs.map((l) => l.activity?.steps || 0),
-        backgroundColor: 'rgba(59, 130, 246, 0.65)',
-        borderColor: '#3b82f6',
-        borderWidth: 1,
-        borderRadius: 6
-      }
-    ];
-
-    const firstScore = windowLogs.length ? Engine.scoreDayPillars(windowLogs[0], profile).overall : 0;
-    const latestScore = windowLogs.length ? Engine.scoreDayPillars(windowLogs[windowLogs.length - 1], profile).overall : 0;
-    const evolutionDelta = latestScore - firstScore;
-    const consistentDays = windowLogs.filter((l) => Engine.scoreDayPillars(l, profile).overall >= 70).length;
-
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">My Progress Over Time</h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              See how your sleep, water, meals, and steps add up across days and weeks.
-            </p>
-          </div>
-          <div className="flex items-center gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-800">
-            {[
-              { id: '7d', label: '7 Days' },
-              { id: '14d', label: '14 Days' },
-              { id: '30d', label: '30 Days' }
-            ].map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => setRange(r.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  range === r.id ? 'bv-btn-primary text-white' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bv-glass rounded-2xl p-4">
-            <div className="text-xs text-slate-400">Days Logged</div>
-            <div className="text-2xl font-extrabold text-white mt-1">{windowLogs.length} days</div>
-            <div className="text-xs text-cyan-300 mt-1">{consistentDays} well-balanced days</div>
-          </div>
-          <div className="bv-glass rounded-2xl p-4">
-            <div className="text-xs text-slate-400">Overall Habit Change</div>
-            <div className={`text-2xl font-extrabold mt-1 ${evolutionDelta >= 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-              {evolutionDelta >= 0 ? `+${evolutionDelta}` : evolutionDelta} pts
-            </div>
-            <div className="text-xs text-slate-400 mt-1">From {firstScore}/100 to {latestScore}/100</div>
-          </div>
-          <div className="bv-glass rounded-2xl p-4">
-            <div className="text-xs text-slate-400">Direction</div>
-            <div className="text-lg font-extrabold text-white mt-1">
-              {evolutionDelta >= 8 ? 'Moving Up Nicely' : evolutionDelta >= -4 ? 'Steady Routine' : 'Needs More Rest'}
-            </div>
-            <div className="text-xs text-slate-400 mt-1">Small steady habits matter most</div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bv-glass rounded-2xl p-5">
-            <h2 className="text-base font-bold text-white mb-1">Daily Balance & Sleep Trend</h2>
-            <p className="text-xs text-slate-400 mb-3">Your habit trend across the selected days</p>
-            <LineTrendChart labels={labels} datasets={evolutionDatasets} height={240} />
-          </div>
-          <div className="lg:col-span-5 bv-glass rounded-2xl p-5">
-            <h2 className="text-base font-bold text-white mb-1">Daily Steps</h2>
-            <p className="text-xs text-slate-400 mb-3">Movement consistency over time</p>
-            <BarComparisonChart labels={labels} datasets={stepBarDatasets} height={240} />
-          </div>
-        </div>
-
-        {logA && logB && (
-          <div className="bv-glass-bright rounded-3xl p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-white">Compare Two Days Side by Side</h2>
-                <p className="text-xs text-slate-400">See what changed between an earlier day and a recent day</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select value={logA.date} onChange={(e) => setCompareA(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-                  {dailyLogs.map((l) => <option key={l.date} value={l.date}>Earlier: {l.date}</option>)}
-                </select>
-                <span className="text-slate-400 font-bold">vs</span>
-                <select value={logB.date} onChange={(e) => setCompareB(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-                  {dailyLogs.map((l) => <option key={l.date} value={l.date}>Newer: {l.date}</option>)}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-              {[
-                { label: 'Daily Balance', a: scoreA.overall, b: scoreB.overall, unit: '/100' },
-                { label: 'Water', a: logA.hydration?.waterLiters, b: logB.hydration?.waterLiters, unit: ' L' },
-                { label: 'Steps', a: logA.activity?.steps, b: logB.activity?.steps, unit: '' },
-                { label: 'Sleep', a: logA.sleep?.hours, b: logB.sleep?.hours, unit: ' hrs' },
-                { label: 'Calories (est.)', a: scoreA.nutritionCalc?.calories || 0, b: scoreB.nutritionCalc?.calories || 0, unit: '' },
-                { label: 'Stress', a: logA.mental?.stressLevel, b: logB.mental?.stressLevel, unit: '/10', lowerBetter: true }
-              ].map((m) => {
-                const diff = Number((Number(m.b) - Number(m.a)).toFixed(1));
-                const improved = m.lowerBetter ? diff < 0 : diff > 0;
-                return (
-                  <div key={m.label} className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3">
-                    <div className="text-slate-400 mb-1">{m.label}</div>
-                    <div className="text-sm font-bold text-white">{m.a}{m.unit} → {m.b}{m.unit}</div>
-                    <div className={`text-[11px] font-semibold mt-1 ${diff === 0 ? 'text-slate-400' : improved ? 'text-emerald-400' : 'text-cyan-300'}`}>
-                      {diff > 0 ? `+${diff}` : diff}{m.unit}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        <div className="bv-glass rounded-3xl p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-white">Past Daily Logs</h2>
-            <button type="button" onClick={() => onNavigate('tracker')} className="text-xs font-bold text-cyan-300 hover:text-cyan-200">
-              + Log / Edit a Day
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2.5 pr-3">Date</th>
-                  <th className="py-2.5 px-3">Balance</th>
-                  <th className="py-2.5 px-3">Food (Est.)</th>
-                  <th className="py-2.5 px-3">Water</th>
-                  <th className="py-2.5 px-3">Steps</th>
-                  <th className="py-2.5 px-3">Sleep</th>
-                  <th className="py-2.5 px-3">Stress</th>
-                  <th className="py-2.5 pl-3 text-right">Remove</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {dailyLogs.map((log) => {
-                  const sc = Engine.scoreDayPillars(log, profile);
-                  const nut = sc.nutritionCalc;
-                  return (
-                    <tr key={log.date} className="hover:bg-slate-900/50">
-                      <td className="py-2.5 pr-3 font-semibold text-white">{log.date}</td>
-                      <td className="py-2.5 px-3 font-bold text-cyan-300">{sc.overall}/100</td>
-                      <td className="py-2.5 px-3 text-slate-300">{nut ? `${nut.calories} kcal (${nut.protein}g P)` : '--'}</td>
-                      <td className="py-2.5 px-3 text-slate-300">{log.hydration?.waterLiters} L</td>
-                      <td className="py-2.5 px-3 text-slate-300">{(log.activity?.steps || 0).toLocaleString()}</td>
-                      <td className="py-2.5 px-3 text-slate-300">{log.sleep?.hours} hrs</td>
-                      <td className="py-2.5 px-3 text-slate-300">{log.mental?.stressLevel}/10</td>
-                      <td className="py-2.5 pl-3 text-right">
-                        {dailyLogs.length > 1 && (
-                          <button type="button" onClick={() => onDeleteLog(log.date)} className="text-slate-500 hover:text-rose-400 p-1" title="Remove">
-                            <Icon name="trash2" size={14} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  /* ========================================================================
-     8. TIPS FOR YOU (RECOMMENDATIONS)
-     ======================================================================== */
-  function RecommendationsPage({ profile, dailyLogs, onNavigate }) {
-    const latestLog = dailyLogs[0] || window.BodyverseStorage.createEmptyDailyLog(null, profile);
-    const recs = Engine.generateRecommendations(latestLog, profile);
-    const [filterSystem, setFilterSystem] = useState('all');
-
-    const filtered = filterSystem === 'all' ? recs : recs.filter((r) => r.affectedSystems.includes(filterSystem));
-
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Simple Tips for You</h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Every tip below comes directly from your latest logged habits—with a clear reason why.
-            </p>
-          </div>
-          <button type="button" onClick={() => onNavigate('tracker')}
-            className="px-4 py-2.5 rounded-xl bv-btn-secondary text-cyan-200 text-xs font-bold">
-            Update Today’s Log ({latestLog.date})
-          </button>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setFilterSystem('all')}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
-              filterSystem === 'all' ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200' : 'bg-slate-900/70 border-slate-800 text-slate-400'
-            }`}>
-            All Tips ({recs.length})
-          </button>
-          {Object.values(SYSTEMS).map((s) => (
-            <button key={s.id} type="button" onClick={() => setFilterSystem(s.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
-                filterSystem === s.id ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200' : 'bg-slate-900/70 border-slate-800 text-slate-400'
-              }`}>
-              {s.shortName}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {filtered.map((rec) => (
-            <div key={rec.id} className="bv-glass-bright rounded-3xl p-5 flex flex-col justify-between space-y-4">
-              <div className="space-y-3">
-                <span className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                  rec.priority === 'Important'
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-400/30'
-                    : rec.priority === 'Great Job'
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
-                    : 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30'
-                }`}>
-                  {rec.priority} • {rec.pillar}
-                </span>
-
-                <h2 className="text-lg font-extrabold text-white">{rec.title}</h2>
-
-                <div className="rounded-xl bg-blue-500/10 border border-blue-400/25 p-3 text-xs text-slate-200">
-                  <strong className="text-blue-300">Why you see this: </strong>{rec.triggerReason}
-                </div>
-
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  <strong>How it helps:</strong> {rec.internalContext} {rec.externalEffect}
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/30 p-3.5 flex items-start gap-2.5 text-xs sm:text-sm text-emerald-100">
-                <Icon name="checkCircle" size={16} className="text-emerald-400 mt-0.5" />
-                <div><strong>Try this: </strong>{rec.action}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  /* ========================================================================
-     9. MY PROFILE
-     ======================================================================== */
-  function ProfilePage({ profile, dailyLogs, externalLogs, isDemoMode, onUpdateProfile, onActivateDemo, onResetAll }) {
+  function ProfilePage({ profile, dailyLogs, isDemoMode, onUpdateProfile, onResetAll }) {
     const [form, setForm] = useState({
       name: profile?.name || '',
       age: profile?.age || 24,
-      heightCm: profile?.heightCm || 170,
-      weightKg: profile?.weightKg || 68,
+      heightCm: profile?.heightCm || 168,
+      weightKg: profile?.weightKg || 65,
       gender: profile?.gender || '',
-      fitnessGoal: profile?.fitnessGoal || 'Build Energy & Stamina',
+      fitnessGoal: profile?.fitnessGoal || 'Build Endurance & Recovery',
       activityLevel: profile?.activityLevel || 'Moderately Active',
+      dietPreference: profile?.dietPreference || 'All',
+      allergies: profile?.allergies || [],
+      hasMedicalConditions: Boolean(profile?.hasMedicalConditions),
+      medicalConditions: profile?.medicalConditions || [],
+      medicines: profile?.medicines || [],
+      uploadedReports: profile?.uploadedReports || [],
+      menstrualHealth: profile?.menstrualHealth || {
+        lastPeriodDate: '',
+        cycleLength: 28,
+        periodDuration: 5,
+        regularity: 'Regular',
+        symptoms: [],
+        notes: '',
+        history: []
+      },
       waterTargetLiters: profile?.waterTargetLiters || 2.5,
       sleepTargetHours: profile?.sleepTargetHours || 7.5,
       stepTarget: profile?.stepTarget || 8000
     });
+
+    const [customCondition, setCustomCondition] = useState('');
+    const [medName, setMedName] = useState('');
+    const [medDose, setMedDose] = useState('');
+    const [medFreq, setMedFreq] = useState('Once daily');
+    const [medNotes, setMedNotes] = useState('');
+    const [reportConsent, setReportConsent] = useState(false);
+    const [pendingReport, setPendingReport] = useState(null);
+    const [manualReportSummary, setManualReportSummary] = useState('');
     const [confirmReset, setConfirmReset] = useState(false);
 
     const handleSave = (e) => {
@@ -326,165 +62,381 @@ window.BodyverseInsightsPages = (function () {
       onUpdateProfile(form);
     };
 
+    const handleReportUpload = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !reportConsent) return;
+      const analysis = await window.BodyverseEngine.analyzeMedicalReportFile(file);
+      setPendingReport(analysis);
+      setManualReportSummary('');
+    };
+
+    const handleConfirmReport = () => {
+      if (!pendingReport) return;
+      const newConds = [...new Set([...(form.medicalConditions || []), ...(pendingReport.extractedConditions || [])])];
+      const rec = {
+        id: `rep-${Date.now()}`,
+        fileName: pendingReport.fileName,
+        uploadedAt: window.BodyverseData.daysAgoISO(0),
+        extractedFindings: pendingReport.extractedFindings || [],
+        manualSummary: manualReportSummary.trim(),
+        confirmed: true
+      };
+      const updated = {
+        ...form,
+        hasMedicalConditions: form.hasMedicalConditions || newConds.length > 0,
+        medicalConditions: newConds,
+        uploadedReports: [...form.uploadedReports, rec]
+      };
+      setForm(updated);
+      onUpdateProfile(updated);
+      setPendingReport(null);
+      setManualReportSummary('');
+    };
+
+    const handleLogMenstrualEntry = () => {
+      if (!form.menstrualHealth.lastPeriodDate) return;
+      const entry = {
+        id: `cycle-${Date.now()}`,
+        startDate: form.menstrualHealth.lastPeriodDate,
+        duration: form.menstrualHealth.periodDuration,
+        regularity: form.menstrualHealth.regularity,
+        symptoms: form.menstrualHealth.symptoms || [],
+        notes: form.menstrualHealth.notes || ''
+      };
+      const existingHist = form.menstrualHealth.history || [];
+      const nextMh = {
+        ...form.menstrualHealth,
+        history: [entry, ...existingHist.filter((h) => h.startDate !== entry.startDate)]
+      };
+      const updated = { ...form, menstrualHealth: nextMh };
+      setForm(updated);
+      onUpdateProfile(updated);
+    };
+
     const handleExportJSON = () => {
-      const payload = { exportedAt: new Date().toISOString(), profile, dailyLogs, externalLogs };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const state = window.BodyverseStorage.loadState();
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `bodyverse-profile-${window.BodyverseData.daysAgoISO(0)}.json`;
+      a.download = `bodyverse-backup-${window.BodyverseData.daysAgoISO(0)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     };
 
+    const isFemale = form.gender === 'Female';
+
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">My Profile & Goals</h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Update your personal details, daily goals, or manage your saved browser data.
-            </p>
-          </div>
-          {isDemoMode && (
-            <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-violet-500/20 border border-violet-400/40 text-violet-200">
-              Sample Profile Active (14 Days Loaded)
-            </span>
-          )}
+      <div className="space-y-6 max-w-4xl">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold bv-text">My Profile & Health Details</h1>
+          <p className="text-xs sm:text-sm bv-muted mt-1">
+            Personalize your goals, food preferences, medical history, and privacy settings.
+            {isDemoMode && ' (Currently exploring Sample Profile — save changes to make it your own.)'}
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form onSubmit={handleSave} className="lg:col-span-7 bv-glass-bright rounded-3xl p-5 sm:p-6 space-y-4">
-            <h2 className="text-base font-bold text-white">Your Details & Daily Targets</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="sm:col-span-2">
-                <label className="block text-slate-300 font-semibold mb-1">Your Name</label>
-                <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm" />
+        <form onSubmit={handleSave} className="space-y-6">
+          {/* Basic Details & Targets */}
+          <div className="bv-card rounded-3xl p-5 sm:p-6 space-y-4 text-xs">
+            <h2 className="text-base font-bold bv-text">Personal Details & Daily Targets</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block font-semibold bv-muted mb-1">Your Name</label>
+                <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm" />
               </div>
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Age</label>
-                <input type="number" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm" />
+                <label className="block font-semibold bv-muted mb-1">Age</label>
+                <input type="number" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm" />
               </div>
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Gender (Optional)</label>
-                <input type="text" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm" />
-              </div>
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">Height (cm)</label>
-                <input type="number" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm" />
-              </div>
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">Weight (kg)</label>
-                <input type="number" step="any" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm" />
-              </div>
-              <div>
-                <label className="block text-slate-300 font-semibold mb-1">Main Goal</label>
-                <select value={form.fitnessGoal} onChange={(e) => setForm({ ...form, fitnessGoal: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm">
-                  <option value="Build Energy & Stamina">Build Energy & Stamina</option>
-                  <option value="Get Stronger & Recover Better">Get Stronger & Recover Better</option>
-                  <option value="Sleep Better & Reduce Stress">Sleep Better & Reduce Stress</option>
-                  <option value="Stay Active & Maintain Weight">Stay Active & Maintain Weight</option>
-                  <option value="Eat Balanced Everyday Meals">Eat Balanced Everyday Meals</option>
+                <label className="block font-semibold bv-muted mb-1">Gender</label>
+                <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm">
+                  <option value="">Prefer not to say</option>
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                  <option value="Non-binary">Non-binary</option>
                 </select>
               </div>
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Activity Level</label>
-                <select value={form.activityLevel} onChange={(e) => setForm({ ...form, activityLevel: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm">
-                  <option value="Sedentary">Mostly Sitting</option>
-                  <option value="Lightly Active">Lightly Active</option>
-                  <option value="Moderately Active">Moderately Active</option>
-                  <option value="Very Active">Very Active</option>
-                  <option value="Athlete">Sports / Heavy Training</option>
+                <label className="block font-semibold bv-muted mb-1">Height (cm)</label>
+                <input type="number" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm" />
+              </div>
+              <div>
+                <label className="block font-semibold bv-muted mb-1">Weight (kg)</label>
+                <input type="number" step="any" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm" />
+              </div>
+              <div>
+                <label className="block font-semibold bv-muted mb-1">Food Preference</label>
+                <select value={form.dietPreference} onChange={(e) => setForm({ ...form, dietPreference: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm">
+                  <option value="All">All foods</option>
+                  <option value="Vegetarian">Vegetarian</option>
+                  <option value="Eggetarian">Eggetarian</option>
+                  <option value="Vegan">Vegan</option>
+                  <option value="Non-Vegetarian">Non-Vegetarian</option>
                 </select>
               </div>
-
               <div>
-                <label className="block text-cyan-300 font-semibold mb-1">Daily Water Goal (L)</label>
-                <input type="number" step="any" value={form.waterTargetLiters}
-                  onChange={(e) => setForm({ ...form, waterTargetLiters: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-cyan-500/30 text-white text-sm" />
+                <label className="block font-semibold bv-muted mb-1">Main Goal</label>
+                <select value={form.fitnessGoal} onChange={(e) => setForm({ ...form, fitnessGoal: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm">
+                  <option value="Build Endurance & Recovery">Build Stamina & Fitness</option>
+                  <option value="Strength & Muscle Support">Get Stronger</option>
+                  <option value="Energy & Sleep Consistency">Improve Sleep & Energy</option>
+                  <option value="Balanced Weight & Mobility">Healthy Weight & Mobility</option>
+                  <option value="Stress & Cognitive Wellness">Lower Stress & Feel Calmer</option>
+                </select>
               </div>
               <div>
-                <label className="block text-violet-300 font-semibold mb-1">Daily Sleep Goal (hrs)</label>
-                <input type="number" step="any" value={form.sleepTargetHours}
-                  onChange={(e) => setForm({ ...form, sleepTargetHours: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-violet-500/30 text-white text-sm" />
+                <label className="block font-semibold bv-muted mb-1">Water Target (L)</label>
+                <input type="number" step="any" value={form.waterTargetLiters} onChange={(e) => setForm({ ...form, waterTargetLiters: e.target.value })} className="w-full px-3 py-2 rounded-xl bv-input text-sm" />
               </div>
-              <div className="sm:col-span-2">
-                <label className="block text-blue-300 font-semibold mb-1">Daily Step Goal</label>
-                <input type="number" step="1" value={form.stepTarget}
-                  onChange={(e) => setForm({ ...form, stepTarget: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-blue-500/30 text-white text-sm" />
+              <div>
+                <label className="block font-semibold bv-muted mb-1">Sleep Target (hrs) & Steps</label>
+                <div className="flex gap-2">
+                  <input type="number" step="any" value={form.sleepTargetHours} onChange={(e) => setForm({ ...form, sleepTargetHours: e.target.value })} className="w-1/2 px-2.5 py-2 rounded-xl bv-input text-sm" />
+                  <input type="number" step="100" value={form.stepTarget} onChange={(e) => setForm({ ...form, stepTarget: e.target.value })} className="w-1/2 px-2.5 py-2 rounded-xl bv-input text-sm" />
+                </div>
               </div>
             </div>
 
-            <button type="submit" className="px-6 py-3 rounded-xl bv-btn-primary text-white text-xs sm:text-sm font-bold">
-              Save Profile Changes
-            </button>
-          </form>
+            <div>
+              <label className="block font-semibold bv-muted mb-1.5">Food Allergies (strictly avoided in suggestions)</label>
+              <div className="flex flex-wrap gap-1.5">
+                {ALLERGY_OPTIONS.map((al) => {
+                  const active = form.allergies.includes(al);
+                  return (
+                    <button
+                      key={al}
+                      type="button"
+                      onClick={() => setForm({ ...form, allergies: active ? form.allergies.filter((x) => x !== al) : [...form.allergies, al] })}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                        active ? 'bg-[#F2B880] text-[#171B35] border-[#F2B880]' : 'bv-btn-secondary'
+                      }`}
+                    >
+                      {active ? '✓ ' : '+ '}{al}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
-          <div className="lg:col-span-5 space-y-4">
-            <div className="bv-glass rounded-3xl p-5 space-y-3">
-              <h2 className="text-base font-bold text-white">Sample Data & Backup</h2>
-              <p className="text-xs text-slate-400">
-                Saved on this device: <strong className="text-white">{dailyLogs.length}</strong> daily logs and{' '}
-                <strong className="text-white">{externalLogs.length}</strong> physical check-ins.
-              </p>
+          {/* Medical History & Medicines */}
+          <div className="bv-card rounded-3xl p-5 sm:p-6 space-y-4 text-xs">
+            <h2 className="text-base font-bold bv-text">Medical History & Current Medicines</h2>
+            <div className="flex items-center gap-3">
+              <span className="font-semibold bv-text">Do you have any existing medical conditions?</span>
+              <button type="button" onClick={() => setForm({ ...form, hasMedicalConditions: false, medicalConditions: [] })} className={`px-3 py-1 rounded-lg border font-bold ${!form.hasMedicalConditions ? 'bg-[#35C6B0] text-[#171B35] border-[#35C6B0]' : 'bv-btn-secondary'}`}>No</button>
+              <button type="button" onClick={() => setForm({ ...form, hasMedicalConditions: true })} className={`px-3 py-1 rounded-lg border font-bold ${form.hasMedicalConditions ? 'bg-[#35C6B0] text-[#171B35] border-[#35C6B0]' : 'bv-btn-secondary'}`}>Yes</button>
+            </div>
 
-              <button type="button" onClick={onActivateDemo}
-                className="w-full py-3 px-4 rounded-xl bv-btn-secondary text-cyan-200 text-xs font-bold flex items-center justify-center gap-2">
-                <Icon name="sparkles" size={16} />
-                <span>Load 14-Day Sample Profile</span>
-              </button>
+            {form.hasMedicalConditions && (
+              <div className="space-y-3 pt-2 border-t border-[var(--bv-border)]">
+                <div className="flex flex-wrap gap-1.5">
+                  {CONDITION_OPTIONS.map((c) => {
+                    const active = form.medicalConditions.includes(c);
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setForm({ ...form, medicalConditions: active ? form.medicalConditions.filter((x) => x !== c) : [...form.medicalConditions, c] })}
+                        className={`px-2.5 py-1 rounded-full font-semibold border ${active ? 'bg-[#A99AEF] text-[#171B35] border-[#A99AEF]' : 'bv-btn-secondary'}`}
+                      >
+                        {active ? '✓ ' : '+ '}{c}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <input type="text" value={customCondition} onChange={(e) => setCustomCondition(e.target.value)} placeholder="Add another condition..." className="flex-1 px-3 py-2 rounded-xl bv-input" />
+                  <button type="button" onClick={() => { if (!customCondition.trim()) return; setForm({ ...form, medicalConditions: [...new Set([...form.medicalConditions, customCondition.trim()])] }); setCustomCondition(''); }} className="px-3 py-2 rounded-xl bv-btn-secondary font-bold">Add</button>
+                </div>
 
-              <button type="button" onClick={handleExportJSON}
-                className="w-full py-3 px-4 rounded-xl bg-slate-900/80 border border-slate-700 hover:border-slate-500 text-slate-200 text-xs font-bold flex items-center justify-center gap-2">
-                <Icon name="download" size={16} />
-                <span>Download My Data Backup (JSON)</span>
-              </button>
+                {/* Medical Report Upload */}
+                <div className="bv-card-soft rounded-2xl p-4 space-y-2.5">
+                  <div className="font-bold bv-text">Medical Reports (PDF or Image)</div>
+                  <label className="flex items-start gap-2 bv-muted cursor-pointer">
+                    <input type="checkbox" checked={reportConsent} onChange={(e) => setReportConsent(e.target.checked)} className="mt-0.5" />
+                    <span>I consent to BODYVERSE reading this file privately inside my browser. Nothing is sent to external servers.</span>
+                  </label>
+                  {reportConsent && (
+                    <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bv-btn-secondary font-semibold cursor-pointer">
+                      <Icon name="upload" size={14} className="text-[#35C6B0]" />
+                      <span>Upload PDF or Image Report</span>
+                      <input type="file" accept=".pdf,image/*" onChange={handleReportUpload} className="hidden" />
+                    </label>
+                  )}
+                  {pendingReport && (
+                    <div className="bv-card rounded-xl p-3 space-y-2">
+                      <div className="font-bold bv-text">{pendingReport.fileName}</div>
+                      <p className="bv-muted">{pendingReport.note}</p>
+                      {pendingReport.extractedFindings.length > 0 && (
+                        <div className="bv-badge-teal rounded-lg p-2">Extracted: {pendingReport.extractedFindings.join(', ')}</div>
+                      )}
+                      <input type="text" value={manualReportSummary} onChange={(e) => setManualReportSummary(e.target.value)} placeholder="Review or enter key report notes before confirming" className="w-full px-3 py-2 rounded-lg bv-input" />
+                      <button type="button" onClick={handleConfirmReport} className="px-3.5 py-1.5 rounded-lg bv-btn-primary">Confirm Report Details</button>
+                    </div>
+                  )}
+                  {form.uploadedReports.map((r) => (
+                    <div key={r.id} className="bv-card rounded-xl p-2.5 flex justify-between items-center">
+                      <div>
+                        <strong className="bv-text">{r.fileName}</strong> ({r.uploadedAt})
+                        <div className="bv-muted">{[...(r.extractedFindings || []), r.manualSummary].filter(Boolean).join(' • ') || 'Uploaded & confirmed'}</div>
+                      </div>
+                      <button type="button" onClick={() => setForm({ ...form, uploadedReports: form.uploadedReports.filter((x) => x.id !== r.id) })} className="text-rose-500">Remove</button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
-              {!confirmReset ? (
-                <button type="button" onClick={() => setConfirmReset(true)}
-                  className="w-full py-3 px-4 rounded-xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-rose-300 text-xs font-bold flex items-center justify-center gap-2">
-                  <Icon name="trash2" size={16} />
-                  <span>Reset Everything</span>
-                </button>
-              ) : (
-                <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 p-3 space-y-2">
-                  <p className="text-xs text-rose-200 font-semibold">Clear your profile and all saved logs?</p>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => { setConfirmReset(false); onResetAll(); }}
-                      className="flex-1 py-2 rounded-lg bg-rose-600 text-white text-xs font-bold">Yes, Clear All</button>
-                    <button type="button" onClick={() => setConfirmReset(false)}
-                      className="flex-1 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-semibold">Cancel</button>
-                  </div>
+            {/* Current Medicines */}
+            <div className="bv-card-soft rounded-2xl p-4 space-y-2.5">
+              <div className="font-bold bv-text">Current Medicines & Tablets</div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input type="text" value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="Medicine name" className="px-3 py-2 rounded-xl bv-input" />
+                <input type="text" value={medDose} onChange={(e) => setMedDose(e.target.value)} placeholder="Dosage (e.g. 500mg)" className="px-3 py-2 rounded-xl bv-input" />
+                <select value={medFreq} onChange={(e) => setMedFreq(e.target.value)} className="px-2 py-2 rounded-xl bv-input">
+                  <option value="Once daily">Once daily</option>
+                  <option value="Twice daily">Twice daily</option>
+                  <option value="After meals">After meals</option>
+                  <option value="Before breakfast">Before breakfast</option>
+                  <option value="As needed">As needed</option>
+                </select>
+                <div className="flex gap-1.5">
+                  <input type="text" value={medNotes} onChange={(e) => setMedNotes(e.target.value)} placeholder="Notes (optional)" className="flex-1 px-2.5 py-2 rounded-xl bv-input" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!medName.trim()) return;
+                      setForm({ ...form, medicines: [...form.medicines, { id: `med-${Date.now()}`, name: medName.trim(), dosage: medDose.trim(), frequency: medFreq, notes: medNotes.trim() }] });
+                      setMedName(''); setMedDose(''); setMedNotes('');
+                    }}
+                    className="px-3 py-2 rounded-xl bv-btn-primary"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+              {form.medicines.length > 0 && (
+                <div className="space-y-1.5">
+                  {form.medicines.map((m) => (
+                    <div key={m.id} className="bv-card rounded-xl px-3 py-2 flex justify-between items-center">
+                      <span><strong>{m.name}</strong> {m.dosage && `(${m.dosage})`} • {m.frequency} {m.notes && `— ${m.notes}`}</span>
+                      <button type="button" onClick={() => setForm({ ...form, medicines: form.medicines.filter((x) => x.id !== m.id) })} className="text-rose-500">Remove</button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
+          </div>
 
-            <div className="bv-glass rounded-3xl p-5 space-y-2">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Icon name="shieldCheck" size={16} className="text-emerald-400" />
-                <span>About BODYVERSE</span>
-              </h3>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                BODYVERSE (powered by a Human Digital Twin model for BETATHON 2026) helps you see how
-                everyday food, water, sleep, movement, and stress connect across your body. It is an
-                educational wellness tool—not medical advice or diagnosis.
-              </p>
+          {/* Female-Specific Menstrual Health Section */}
+          {isFemale && (
+            <div className="bv-card rounded-3xl p-5 sm:p-6 space-y-4 text-xs">
+              <div>
+                <h2 className="text-base font-bold bv-text">Menstrual Health & Cycle Tracking</h2>
+                <p className="bv-muted">Private to you — shown only for female profiles and used gently for hydration, iron, and rest tips.</p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-semibold bv-muted mb-1">Last Period Start Date</label>
+                  <input type="date" value={form.menstrualHealth.lastPeriodDate} onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, lastPeriodDate: e.target.value } })} className="w-full px-3 py-2 rounded-xl bv-input" />
+                </div>
+                <div>
+                  <label className="block font-semibold bv-muted mb-1">Cycle Length (days)</label>
+                  <input type="number" min="18" max="60" value={form.menstrualHealth.cycleLength} onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, cycleLength: Number(e.target.value) } })} className="w-full px-3 py-2 rounded-xl bv-input" />
+                </div>
+                <div>
+                  <label className="block font-semibold bv-muted mb-1">Period Duration (days)</label>
+                  <input type="number" min="1" max="14" value={form.menstrualHealth.periodDuration} onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, periodDuration: Number(e.target.value) } })} className="w-full px-3 py-2 rounded-xl bv-input" />
+                </div>
+                <div>
+                  <label className="block font-semibold bv-muted mb-1">Regularity</label>
+                  <select value={form.menstrualHealth.regularity} onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, regularity: e.target.value } })} className="w-full px-3 py-2 rounded-xl bv-input">
+                    <option value="Regular">Regular</option>
+                    <option value="Somewhat Irregular">Somewhat Irregular</option>
+                    <option value="Irregular">Irregular</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold bv-muted mb-1.5">Symptoms (Optional)</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {SYMPTOM_OPTIONS.map((sy) => {
+                    const active = (form.menstrualHealth.symptoms || []).includes(sy);
+                    return (
+                      <button
+                        key={sy}
+                        type="button"
+                        onClick={() => {
+                          const curr = form.menstrualHealth.symptoms || [];
+                          setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, symptoms: active ? curr.filter((x) => x !== sy) : [...curr, sy] } });
+                        }}
+                        className={`px-2.5 py-1 rounded-full border font-semibold ${active ? 'bg-[#A99AEF] text-[#171B35] border-[#A99AEF]' : 'bv-btn-secondary'}`}
+                      >
+                        {sy}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input type="text" value={form.menstrualHealth.notes} onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, notes: e.target.value } })} placeholder="Optional cycle notes..." className="flex-1 px-3 py-2 rounded-xl bv-input" />
+                <button type="button" onClick={handleLogMenstrualEntry} className="px-4 py-2 rounded-xl bv-btn-secondary font-bold">
+                  + Save Cycle to History
+                </button>
+              </div>
+              {form.menstrualHealth.history?.length > 0 && (
+                <div className="bv-card-soft rounded-xl p-3 space-y-1">
+                  <div className="font-bold bv-text">Cycle History</div>
+                  {form.menstrualHealth.history.map((h) => (
+                    <div key={h.id} className="bv-muted">
+                      • {h.startDate} ({h.duration} days, {h.regularity}) {h.symptoms?.length ? `— ${h.symptoms.join(', ')}` : ''} {h.notes}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button type="submit" className="px-6 py-3 rounded-xl bv-btn-primary text-sm">
+              Save All Profile Changes
+            </button>
+          </div>
+        </form>
+
+        {/* Simple Privacy & Backup Bar (No Hackathon Demo Panel) */}
+        <div className="bv-card rounded-3xl p-5 space-y-3 text-xs">
+          <div className="font-bold bv-text text-sm">Data Privacy & Backup</div>
+          <p className="bv-muted">
+            Your data ({dailyLogs.length} daily logs) is stored privately inside this browser’s LocalStorage. Because storage is browser-local, download a backup file if you plan to switch devices or clear browser data.
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" onClick={handleExportJSON} className="px-4 py-2 rounded-xl bv-btn-secondary font-bold flex items-center gap-1.5">
+              <Icon name="download" size={14} />
+              <span>Export Profile Backup (.json)</span>
+            </button>
+            {!confirmReset ? (
+              <button type="button" onClick={() => setConfirmReset(true)} className="px-4 py-2 rounded-xl bv-badge-peach font-bold">
+                Clear Profile & Data
+              </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => { setConfirmReset(false); onResetAll(); }} className="px-3 py-2 rounded-xl bg-rose-600 text-white font-bold">
+                  Confirm Clear
+                </button>
+                <button type="button" onClick={() => setConfirmReset(false)} className="px-3 py-2 rounded-xl bv-btn-secondary font-semibold">
+                  Cancel
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
     );
   }
 
-  return { EvolutionPage, RecommendationsPage, ProfilePage };
+  return { ProfilePage };
 })();

@@ -1,7 +1,12 @@
 /**
- * BODYVERSE - Plain-English Lifestyle & Body Analysis Engine
- * Automatically calculates nutrition from logged meals and translates daily habits
- * into clear, friendly insights across all 6 body systems.
+ * BODYVERSE - Core Health & Lifestyle Intelligence Engine
+ * Includes:
+ * - Automatic Sleep Quality estimation (no manual rating needed)
+ * - 5-Category Daily Lifestyle Recommendations (Water, Food, Sleep, Movement, Screens)
+ * - 6-System Body Insights (respecting medical conditions & menstrual health)
+ * - Automatic Progress Analysis & Pure-JS PDF Report Export
+ * - Future Health Trend Prediction (7 / 30 / 90 days + What-If scenarios)
+ * - Client-side Medical Report Text Extractor (honest when files are scanned/image-only)
  */
 
 window.BodyverseEngine = (function () {
@@ -9,136 +14,253 @@ window.BodyverseEngine = (function () {
     return Math.max(min, Math.min(max, val));
   }
 
-  function qualityToScore(quality) {
-    const map = { Excellent: 96, Good: 82, Fair: 60, Poor: 35 };
-    return map[quality] ?? 65;
-  }
-
-  function balanceToScore(balance) {
-    const map = { Balanced: 94, 'Moderately Balanced': 72, Unbalanced: 40, 'Not Logged Yet': 55 };
-    return map[balance] ?? 68;
-  }
-
-  function consistencyToScore(consistency) {
-    const map = { Consistent: 94, Moderate: 72, Irregular: 40 };
-    return map[consistency] ?? 65;
+  function getResolvedNutrition(log, profile) {
+    if (window.BodyverseNutrition) {
+      return window.BodyverseNutrition.summarizeDailyMeals(log?.meals || [], profile, log?.nutrition);
+    }
+    return {
+      totalCalories: 0, totalProtein: 0, totalCarbs: 0, totalFats: 0, totalFiber: 0,
+      totalSugar: 0, totalSatFat: 0, totalSodium: 0, mealSlotCount: 0,
+      foodQuality: 'Fair', balanceStatus: 'Moderately Balanced', intakeStatus: 'Low',
+      analysisPoints: [], targets: { calories: 2000, protein: 65, carbs: 250, fats: 60, fiber: 25 },
+      hasLoggedMeals: false
+    };
   }
 
   /**
-   * Computes nutrition summary automatically from the user's logged food items.
+   * Automatically estimates sleep quality from hours slept, bedtime consistency, and screen time.
+   * Never requires users to manually rate sleep quality.
    */
-  function getNutritionSummary(log, profile) {
-    const meals = log?.nutrition?.meals;
-    if (Array.isArray(meals) && window.BodyverseFoodDB) {
-      return window.BodyverseFoodDB.calculateMealTotals(meals, profile);
+  function estimateSleepQuality(sleepHours, sleepConsistency = 'Moderate', screenTimeHours = 5) {
+    const hrs = Number(sleepHours ?? 7);
+    let label = 'Good';
+    let tone = 'good';
+    let explanation = '';
+
+    if (hrs < 6.0) {
+      label = 'Low (Too Short)';
+      tone = 'low';
+      explanation = `${hrs} hours is well below the typical 7–8.5 hour recovery window, which often causes morning fatigue.`;
+    } else if (hrs < 6.8 || sleepConsistency === 'Irregular') {
+      label = 'Fair (Light / Irregular)';
+      tone = 'moderate';
+      explanation = sleepConsistency === 'Irregular'
+        ? `Even with ${hrs} hours, an irregular bedtime makes deep rest harder to maintain.`
+        : `${hrs} hours gives partial rest, though adding 30–60 minutes helps recovery.`;
+    } else if (hrs > 9.5) {
+      label = 'Long (Oversleeping)';
+      tone = 'moderate';
+      explanation = `${hrs} hours is longer than usual; if you still feel tired, check bedtime regularity and daytime activity.`;
+    } else if (screenTimeHours >= 8.5) {
+      label = 'Fair (High Screen Load)';
+      tone = 'moderate';
+      explanation = `${hrs} hours is solid duration, though heavy screen use (${screenTimeHours} hrs) can reduce deep sleep calm.`;
+    } else {
+      label = 'Good (Restorative)';
+      tone = 'good';
+      explanation = `${hrs} hours with a steady bedtime supports clear focus and overnight muscle repair.`;
     }
-    const legacy = log?.nutrition?.legacySummary || log?.nutrition || {};
-    return {
-      items: [],
-      calories: 0,
-      protein: legacy.proteinGrams || 60,
-      carbs: 180,
-      fats: 45,
-      fiber: 14,
-      plantServings: 1,
-      heavyItems: 0,
-      proteinTarget: Math.max(50, Math.round(((profile && profile.weightKg) || 70) * 0.95)),
-      distinctMealTypes: legacy.mealsCount || 3,
-      balanceStatus: legacy.balanceStatus || 'Moderately Balanced',
-      foodQuality: legacy.foodQuality || 'Good',
-      nutritionSummary: 'Log the foods you ate today to automatically estimate calories, protein, carbs, and fats.'
-    };
+
+    return { label, tone, explanation };
   }
 
   function scoreDayPillars(log, profile) {
     if (!log) {
-      return { hydration: 0, nutrition: 0, activity: 0, sleep: 0, mental: 0, overall: 0, nutritionCalc: null };
+      return { hydration: 0, nutrition: 0, activity: 0, sleep: 0, mental: 0, overall: 0 };
     }
-
     const waterTarget = log.hydration?.targetLiters || profile?.waterTargetLiters || 2.5;
     const stepTarget = profile?.stepTarget || 8000;
     const sleepTarget = profile?.sleepTargetHours || 7.5;
 
-    // 1. Hydration
     const waterRatio = (log.hydration?.waterLiters || 0) / Math.max(1, waterTarget);
     const hydration = clamp(Math.round(waterRatio * 100), 10, 100);
 
-    // 2. Smart Nutrition (calculated automatically from logged meals!)
-    const nutCalc = getNutritionSummary(log, profile);
-    const proteinRatio = clamp((nutCalc.protein / Math.max(40, nutCalc.proteinTarget)) * 100, 20, 100);
-    const fiberBonus = clamp((nutCalc.fiber / 22) * 100, 20, 100);
-    const nutrition =
-      nutCalc.items.length === 0 && !log.nutrition?.legacySummary
-        ? 55
-        : clamp(
-            Math.round(
-              balanceToScore(nutCalc.balanceStatus) * 0.4 +
-                qualityToScore(nutCalc.foodQuality) * 0.25 +
-                proteinRatio * 0.2 +
-                fiberBonus * 0.15
-            ),
-            20,
-            100
-          );
+    const nut = getResolvedNutrition(log, profile);
+    let nutrition = 45;
+    if (nut.hasLoggedMeals || nut.totalCalories > 0) {
+      const calDiff = Math.abs(nut.totalCalories - nut.targets.calories) / nut.targets.calories;
+      const calScore = clamp(Math.round((1 - calDiff) * 100), 25, 100);
+      const proteinRatio = clamp((nut.totalProtein / Math.max(45, nut.targets.protein)) * 100, 20, 100);
+      const fiberRatio = clamp((nut.totalFiber / 22) * 100, 20, 100);
+      nutrition = clamp(Math.round(calScore * 0.4 + proteinRatio * 0.35 + fiberRatio * 0.25), 15, 100);
+    }
 
-    // 3. Physical Activity
     const stepScore = clamp(((log.activity?.steps || 0) / stepTarget) * 100, 10, 100);
-    const exScore = clamp(((log.activity?.exerciseMinutes || 0) / 35) * 100, 15, 100);
-    const sedentaryPenalty = Math.max(0, ((log.activity?.sedentaryHours || 7) - 6.5) * 7.5);
+    const exScore = clamp(((log.activity?.exerciseMinutes || 0) / 30) * 100, 15, 100);
+    const sedentaryPenalty = Math.max(0, ((log.activity?.sedentaryHours || 7) - 6.5) * 7);
     const activity = clamp(Math.round(stepScore * 0.48 + exScore * 0.52 - sedentaryPenalty * 0.35), 15, 100);
 
-    // 4. Sleep
     const sleepRatio = clamp(((log.sleep?.hours || 6) / sleepTarget) * 100, 20, 105);
-    const sleep = clamp(
-      Math.round(
-        sleepRatio * 0.52 +
-          qualityToScore(log.sleep?.quality) * 0.28 +
-          consistencyToScore(log.sleep?.consistency) * 0.2
-      ),
-      15,
-      100
-    );
+    const consBonus = log.sleep?.consistency === 'Consistent' ? 95 : log.sleep?.consistency === 'Moderate' ? 75 : 48;
+    const sleep = clamp(Math.round(sleepRatio * 0.68 + consBonus * 0.32), 15, 100);
 
-    // 5. Mental & Stress
     const stressRaw = log.mental?.stressLevel ?? 5;
-    const stressCalmScore = clamp(110 - stressRaw * 10, 15, 100);
-    const focusScore = clamp((log.mental?.mentalFocus ?? 6) * 10, 15, 100);
-    const screenPenalty = Math.max(0, ((log.mental?.screenTimeHours ?? 6) - 6) * 6);
-    const mental = clamp(Math.round(stressCalmScore * 0.5 + focusScore * 0.5 - screenPenalty * 0.4), 15, 100);
+    const screenHrs = log.mental?.screenTimeHours ?? 5.5;
+    const stressCalm = clamp(110 - stressRaw * 10, 15, 100);
+    const screenScore = clamp(115 - screenHrs * 8, 20, 100);
+    const mental = clamp(Math.round(stressCalm * 0.55 + screenScore * 0.45), 15, 100);
 
     const overall = Math.round((hydration + nutrition + activity + sleep + mental) / 5);
-
-    return { hydration, nutrition, activity, sleep, mental, overall, nutritionCalc: nutCalc };
+    return { hydration, nutrition, activity, sleep, mental, overall };
   }
 
   function classifyState(score) {
     if (score >= 76) {
-      return {
-        label: 'Doing Great',
-        tone: 'positive',
-        badgeClass: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30',
-        dotColor: '#10b981'
-      };
+      return { label: 'Doing Well', shortLabel: 'Good', tone: 'positive', badgeClass: 'bv-badge-teal', dotColor: '#35C6B0' };
     }
-    if (score >= 58) {
-      return {
-        label: 'Okay — Room to Improve',
-        tone: 'moderate',
-        badgeClass: 'text-cyan-300 bg-cyan-500/15 border-cyan-400/30',
-        dotColor: '#22d3ee'
-      };
+    if (score >= 56) {
+      return { label: 'Moderate Balance', shortLabel: 'Okay', tone: 'moderate', badgeClass: 'bv-badge-lavender', dotColor: '#A99AEF' };
     }
-    return {
-      label: 'Needs Some Care',
-      tone: 'attention',
-      badgeClass: 'text-amber-300 bg-amber-500/15 border-amber-400/30',
-      dotColor: '#f59e0b'
-    };
+    return { label: 'Needs Care Today', shortLabel: 'Needs Care', tone: 'attention', badgeClass: 'bv-badge-peach', dotColor: '#F2B880' };
   }
 
-  function analyzeBodySystems(log, profile, recentLogs) {
+  /**
+   * 5 Major Daily Lifestyle Recommendation Categories (No misleading health scores).
+   * Categories: Water Intake, Food Intake, Sleep Quality (auto), Body Movement, Screen Time.
+   */
+  function generateFiveCategoryRecommendations(log, profile) {
+    if (!log) return [];
+    const nut = getResolvedNutrition(log, profile);
+    const waterTarget = log.hydration?.targetLiters || profile?.waterTargetLiters || 2.5;
+    const water = Number(log.hydration?.waterLiters ?? 0);
+    const sleepHrs = Number(log.sleep?.hours ?? 0);
+    const sleepTarget = profile?.sleepTargetHours || 7.5;
+    const sleepEst = estimateSleepQuality(sleepHrs, log.sleep?.consistency, log.mental?.screenTimeHours);
+    const steps = Number(log.activity?.steps ?? 0);
+    const stepTarget = profile?.stepTarget || 8000;
+    const exMin = Number(log.activity?.exerciseMinutes ?? 0);
+    const exType = log.activity?.exerciseType || 'None';
+    const sitting = Number(log.activity?.sedentaryHours ?? 0);
+    const screenHrs = Number(log.mental?.screenTimeHours ?? 0);
+
+    const conditions = (profile?.medicalConditions || []).map((c) => c.toLowerCase());
+    const menstrual = profile?.gender === 'Female' ? profile?.menstrualHealth : null;
+    const isOnPeriodNote = Boolean(menstrual?.lastPeriodDate && (() => {
+      const diff = (new Date() - new Date(menstrual.lastPeriodDate)) / (1000 * 60 * 60 * 24);
+      return diff >= 0 && diff <= (Number(menstrual.periodDuration) || 5);
+    })());
+
+    // 1. Water Intake (Low / Good / High)
+    let waterStatus = 'Good';
+    let waterTone = 'teal';
+    let waterExp = `You drank ${water} L against your ${waterTarget} L daily target.`;
+    let waterSug = 'Keep sipping water steadily across the day.';
+    if (water < waterTarget * 0.8) {
+      waterStatus = 'Low';
+      waterTone = 'peach';
+      waterExp = `You drank ${water} L today, which is ${(waterTarget - water).toFixed(1)} L below your ${waterTarget} L target.`;
+      waterSug = `Drink 1–2 extra glasses of water over the next few hours.`;
+    } else if (water > waterTarget * 1.45) {
+      waterStatus = 'High';
+      waterTone = 'lavender';
+      waterExp = `You drank ${water} L, well above your ${waterTarget} L target.`;
+      waterSug = 'Drink when thirsty rather than forcing large amounts at once.';
+    }
+
+    // 2. Food Intake (Low / Good / High + protein/fiber/sugar notes)
+    let foodStatus = nut.hasLoggedMeals ? nut.intakeStatus : 'Low';
+    let foodTone = foodStatus === 'Good' ? 'teal' : 'peach';
+    let foodExp = 'No meals logged yet today.';
+    let foodSug = 'Log your breakfast, lunch, snacks, or dinner to see specific nutrition guidance.';
+    if (nut.hasLoggedMeals) {
+      const issues = nut.analysisPoints.filter((p) => p.type !== 'good').map((p) => p.label);
+      foodExp = `${nut.totalCalories} kcal logged (target ~${nut.targets.calories} kcal). ` +
+        (issues.length ? issues.slice(0, 2).join('; ') + '.' : 'Protein, fibre, and calories are nicely balanced.');
+      const firstIssue = nut.analysisPoints.find((p) => p.type !== 'good');
+      foodSug = firstIssue ? firstIssue.detail : 'Keep including whole foods, protein, and vegetables across meals.';
+      if (isOnPeriodNote && (nut.micronutrients?.iron || 0) < 12) {
+        foodSug += ' During your period, iron-rich foods like dal, spinach, dates, or sprouts can help energy.';
+      }
+    }
+
+    // 3. Sleep Quality (Automatically Estimated)
+    const sleepStatus = sleepEst.label;
+    const sleepTone = sleepEst.tone === 'good' ? 'teal' : sleepEst.tone === 'moderate' ? 'lavender' : 'peach';
+    const sleepSug = sleepHrs < sleepTarget
+      ? `Aim to wind down 30 minutes earlier tonight toward your ${sleepTarget}-hour target.`
+      : screenHrs >= 8
+      ? 'Keep screens out of the last 30 minutes before bed for deeper rest.'
+      : 'Maintain your steady bedtime and wake-up rhythm.';
+
+    // 4. Body Movement
+    const moveGood = steps >= stepTarget * 0.85 && exMin >= 20 && sitting < 9;
+    const moveStatus = moveGood ? 'Good' : steps >= stepTarget * 0.55 || exMin >= 15 ? 'Moderate' : 'Low';
+    const moveTone = moveGood ? 'teal' : 'peach';
+    let moveExp = `${steps.toLocaleString()} steps (goal ${stepTarget.toLocaleString()}), ${exMin} min ${exType}, and ${sitting} hrs sitting.`;
+    let moveSug = moveGood
+      ? 'Great daily activity balance!'
+      : sitting >= 8.5
+      ? 'Take a 3–5 minute standing or walking break every hour to ease sitting stiffness.'
+      : `Add a ${Math.max(15, Math.round((stepTarget - steps) / 100))}-minute brisk walk to move closer to your goal.`;
+    if (conditions.some((c) => c.includes('joint') || c.includes('knee'))) {
+      moveSug += ' Stick to gentle, low-impact movement like walking, cycling, or stretching.';
+    }
+
+    // 5. Screen Time
+    let screenStatus = screenHrs <= 5 ? 'Good' : screenHrs <= 7.5 ? 'Moderate' : 'High';
+    let screenTone = screenHrs <= 5 ? 'teal' : screenHrs <= 7.5 ? 'lavender' : 'peach';
+    const screenExp = `${screenHrs} hours of phone/laptop screen time logged today.`;
+    const screenSug = screenHrs > 6.5
+      ? 'Use the 20-20-20 rule (look 20 feet away every 20 minutes) and pause screens 30 min before sleep.'
+      : 'Healthy screen balance — keep taking brief eye breaks during work.';
+
+    return [
+      {
+        id: 'cat-water',
+        category: 'Water Intake',
+        icon: 'droplets',
+        status: waterStatus,
+        tone: waterTone,
+        progress: `${water} / ${waterTarget} L`,
+        explanation: waterExp,
+        suggestion: waterSug
+      },
+      {
+        id: 'cat-food',
+        category: 'Food Intake',
+        icon: 'utensils',
+        status: foodStatus,
+        tone: foodTone,
+        progress: nut.hasLoggedMeals ? `${nut.totalCalories} / ~${nut.targets.calories} kcal` : 'Not logged',
+        explanation: foodExp,
+        suggestion: foodSug
+      },
+      {
+        id: 'cat-sleep',
+        category: 'Sleep Quality (Auto-Estimated)',
+        icon: 'moon',
+        status: sleepStatus,
+        tone: sleepTone,
+        progress: `${sleepHrs} / ${sleepTarget} hrs`,
+        explanation: sleepEst.explanation,
+        suggestion: sleepSug
+      },
+      {
+        id: 'cat-movement',
+        category: 'Body Movement',
+        icon: 'flame',
+        status: moveStatus,
+        tone: moveTone,
+        progress: `${steps.toLocaleString()} steps • ${exMin} min`,
+        explanation: moveExp,
+        suggestion: moveSug
+      },
+      {
+        id: 'cat-screen',
+        category: 'Screen Time',
+        icon: 'eye',
+        status: screenStatus,
+        tone: screenTone,
+        progress: `${screenHrs} hrs/day`,
+        explanation: screenExp,
+        suggestion: screenSug
+      }
+    ];
+  }
+
+  function analyzeBodySystems(log, profile) {
     const pillars = scoreDayPillars(log, profile);
-    const nut = pillars.nutritionCalc || getNutritionSummary(log, profile);
+    const nut = getResolvedNutrition(log, profile);
     const waterTarget = log?.hydration?.targetLiters || profile?.waterTargetLiters || 2.5;
     const stepTarget = profile?.stepTarget || 8000;
     const sleepTarget = profile?.sleepTargetHours || 7.5;
@@ -149,9 +271,9 @@ window.BodyverseEngine = (function () {
     const sitting = log?.activity?.sedentaryHours ?? 0;
     const sleepHrs = log?.sleep?.hours ?? 0;
     const stress = log?.mental?.stressLevel ?? 5;
-    const screenHrs = log?.mental?.screenTimeHours ?? 6;
-    const protein = nut.protein;
-    const balance = nut.balanceStatus;
+    const screenHrs = log?.mental?.screenTimeHours ?? 5.5;
+    const protein = nut.totalProtein;
+    const calories = nut.totalCalories;
 
     const systemScores = {
       cardiovascular: clamp(Math.round(pillars.activity * 0.42 + pillars.sleep * 0.23 + pillars.hydration * 0.18 + pillars.mental * 0.17), 15, 100),
@@ -163,465 +285,474 @@ window.BodyverseEngine = (function () {
     };
 
     const insights = {
-      nervous: {
-        score: systemScores.nervous,
-        state: classifyState(systemScores.nervous),
+      cardiovascular: {
+        score: systemScores.cardiovascular,
+        state: classifyState(systemScores.cardiovascular),
         possibleResponses: [
-          sleepHrs < 6.5
-            ? `Getting ${sleepHrs} hours of sleep (under ${sleepTarget} hrs) can leave your brain feeling tired and make it harder to concentrate.`
-            : `${sleepHrs} hours of sleep helps refresh your brain, steady your mood, and support clear focus.`,
-          screenHrs >= 8
-            ? `${screenHrs} hours on screens alongside stress (${stress}/10) can keep your mind overstimulated.`
-            : `Balanced screen time (${screenHrs} hrs) helps your brain unwind more easily.`
+          steps >= stepTarget
+            ? `Your ${steps.toLocaleString()} steps and ${exMin} min of activity help keep circulation smooth.`
+            : `You walked ${steps.toLocaleString()} steps today (goal ${stepTarget.toLocaleString()}). A short walk gives your heart gentle exercise.`,
+          sitting >= 8.5
+            ? `Sitting for ${sitting} hours slows blood flow in your legs.`
+            : `Your sitting hours (${sitting} hrs) leave healthy room for movement.`
         ],
-        userInsight:
-          `Based on ${sleepHrs} hrs of sleep, stress ${stress}/10, and ${screenHrs} hrs of screen time, your brain and nerves are ${classifyState(systemScores.nervous).label.toLowerCase()}.`,
+        userInsight: `Shaped by ${steps.toLocaleString()} steps, ${water} L water, and ${sitting} hours seated.`,
         recommendations: [
-          sleepHrs < sleepTarget ? `Try going to bed 30 minutes earlier tonight to move closer to ${sleepTarget} hrs.` : 'Keep protecting your steady sleep and wake routine.',
-          screenHrs >= 7.5 || stress >= 7 ? 'Take a 15-minute screen break and do slow breathing before bed.' : 'Keep taking short mental breaks during busy work.'
+          sitting >= 8 ? 'Stand and walk 3–5 minutes every hour.' : 'Keep up regular movement breaks.',
+          steps < stepTarget ? 'Try a 15-minute walk after dinner.' : 'Nice job staying active today!'
         ]
       },
       respiratory: {
         score: systemScores.respiratory,
         state: classifyState(systemScores.respiratory),
         possibleResponses: [
-          exMin >= 25
-            ? `${exMin} minutes of ${log?.activity?.exerciseType || 'movement'} exercises your lungs and helps your body take in oxygen more smoothly.`
-            : `Light movement today (${exMin} min of exercise) gives your lungs less of a daily workout.`,
-          stress >= 7
-            ? `Higher stress (${stress}/10) often causes quicker, shallower breathing without us noticing.`
-            : `Calm stress levels (${stress}/10) support relaxed, natural breathing.`
+          exMin >= 25 ? `${exMin} min of ${log?.activity?.exerciseType || 'movement'} supports deeper breathing.` : `Only ${exMin} min of active movement so far today.`,
+          stress >= 7 ? `Higher stress (${stress}/10) can make breathing faster and shallower.` : `Calm stress (${stress}/10) supports relaxed breathing.`
         ],
-        userInsight:
-          `Your lungs and breathing are influenced today by ${exMin} min of exercise, ${steps.toLocaleString()} steps, and stress ${stress}/10.`,
+        userInsight: `Based on ${exMin} min of exercise and stress at ${stress}/10.`,
         recommendations: [
-          exMin < 25 ? 'Try a 20-minute brisk walk or light cycling to get your lungs working gently.' : 'Great movement today — take a few slow deep breaths afterward to cool down.',
-          stress >= 7 ? 'Practice 4 or 5 slow belly breaths between tasks to release tension.' : 'Stand tall now and then so your chest can expand comfortably.'
-        ]
-      },
-      cardiovascular: {
-        score: systemScores.cardiovascular,
-        state: classifyState(systemScores.cardiovascular),
-        possibleResponses: [
-          steps >= stepTarget
-            ? `Walking ${steps.toLocaleString()} steps and staying active helps keep your heart strong and blood flowing smoothly.`
-            : `Walking ${steps.toLocaleString()} steps (goal: ${stepTarget.toLocaleString()}) means your heart gets less daily movement stimulus today.`,
-          sitting >= 8.5
-            ? `Sitting for ${sitting} hours slows down blood flow in your legs and can leave you feeling sluggish.`
-            : `Keeping sitting time around ${sitting} hrs helps maintain steady circulation.`,
-          water < waterTarget * 0.8
-            ? `Drinking ${water} L of water (target: ${waterTarget} L) leaves less fluid to keep blood flowing effortlessly.`
-            : `Drinking ${water} L of water supports healthy blood flow.`
-        ],
-        userInsight:
-          `Your heart and blood flow are shaped today by ${steps.toLocaleString()} steps, ${sitting} hrs sitting, and ${water} L of water.`,
-        recommendations: [
-          sitting >= 8 ? 'Stand up and walk for 3–5 minutes every hour to get your blood moving.' : 'Keep breaking up sitting time with short walks.',
-          steps < stepTarget ? `A quick ${Math.max(10, Math.round((stepTarget - steps) / 100))}-minute evening walk will help hit your step goal.` : 'Keep up your consistent daily movement.'
-        ]
-      },
-      digestive: {
-        score: systemScores.digestive,
-        state: classifyState(systemScores.digestive),
-        possibleResponses: [
-          balance === 'Balanced'
-            ? `Your meals today (~${nut.calories} kcal, ${nut.fiber}g fiber) provide steady energy and help digestion feel comfortable.`
-            : nut.items.length === 0
-            ? 'No meals logged yet today — add what you ate so we can estimate how your food fuels your stomach and body.'
-            : `Your meals today (${balance.toLowerCase()}) may cause uneven energy or slower digestion if vegetables, fiber, or water are low.`,
-          water < waterTarget * 0.8
-            ? `Drinking ${water} L of water (under your ${waterTarget} L goal) can make digestion feel slower.`
-            : `${water} L of water helps your stomach break down food and absorb nutrients smoothly.`
-        ],
-        userInsight:
-          nut.items.length > 0
-            ? `From your logged meals (${nut.calories} kcal, ${nut.protein}g protein, ${nut.carbs}g carbs) and ${water} L water, your digestion is ${classifyState(systemScores.digestive).label.toLowerCase()}.`
-            : `Log your meals and water today to see how your food choices affect your digestion.`,
-        recommendations: [
-          water < waterTarget * 0.85 ? `Drink about ${(waterTarget - water).toFixed(1)} L more water across the rest of the day.` : 'Keep sipping water steadily between meals.',
-          nut.plantServings < 2 ? 'Add a bowl of vegetables, dal, sambar, or fresh fruit to boost natural fiber.' : 'A relaxed 10-minute walk after dinner helps digestion.'
+          exMin < 25 ? 'Add 20 minutes of brisk walking or cycling.' : 'Cool down with 2 minutes of slow breathing.',
+          'Sit tall and stretch your chest periodically.'
         ]
       },
       muscular: {
         score: systemScores.muscular,
         state: classifyState(systemScores.muscular),
         possibleResponses: [
-          protein >= nut.proteinTarget * 0.85
-            ? `Your meals supplied about ${protein}g of protein today, giving your muscles good building blocks for strength and repair.`
-            : `Estimated protein from today's meals is ~${protein}g (reference ~${nut.proteinTarget}g), which may leave recovering muscles slightly under-fueled.`,
-          sleepHrs < sleepTarget - 0.8
-            ? `${sleepHrs} hours of sleep gives muscles less overnight repair time, which can make soreness linger.`
-            : `${sleepHrs} hours of sleep helps muscles recover and feel ready for tomorrow.`
+          protein >= nut.targets.protein * 0.8
+            ? `Your meals supplied ~${protein} g protein to support muscle repair.`
+            : `Protein is ${protein} g today (target ~${nut.targets.protein} g) — adding dal, eggs, curd, paneer, or fish helps.`,
+          sleepHrs < sleepTarget - 0.8 ? `${sleepHrs} hrs of sleep gives muscles less time to repair.` : `${sleepHrs} hrs sleep supports overnight recovery.`
         ],
-        userInsight:
-          `Your muscles respond to ${exMin} min of exercise, ~${protein}g estimated protein from food, and ${sleepHrs} hrs of sleep.`,
+        userInsight: `Driven by ${exMin} min exercise, ${protein} g protein, and ${sleepHrs} hrs sleep.`,
         recommendations: [
-          protein < nut.proteinTarget * 0.8 ? 'Add a protein-rich everyday food like dal, curd, paneer, eggs, chicken, fish, or nuts.' : 'Great protein balance from your meals today.',
-          sitting >= 8 ? 'Do a quick 2-minute stretch for your back, shoulders, and legs after sitting.' : 'Keep pairing active days with good sleep.'
+          protein < nut.targets.protein * 0.8 ? 'Add a protein-rich food in your next meal.' : 'Keep steady protein across meals.',
+          'Stretch legs and back gently after long sitting.'
         ]
       },
       skeletal: {
         score: systemScores.skeletal,
         state: classifyState(systemScores.skeletal),
         possibleResponses: [
-          steps >= 7000
-            ? `Walking ${steps.toLocaleString()} steps gives your bones and joints healthy daily movement to stay strong.`
-            : `Lower step count (${steps.toLocaleString()}) and ${sitting} hrs of sitting give your bones and joints less natural movement.`,
-          water >= waterTarget * 0.8
-            ? 'Good hydration helps keep your joints comfortable and cushioned.'
-            : 'Drinking more water and moving periodically helps ease joint stiffness.'
+          steps >= 7000 ? `${steps.toLocaleString()} weight-bearing steps support joint and bone strength.` : `Fewer steps (${steps.toLocaleString()}) mean less joint movement today.`,
+          water >= waterTarget * 0.8 ? 'Hydration supports comfortable joint movement.' : 'Lower water intake can contribute to stiffness.'
         ],
-        userInsight:
-          `Your bones and joints reflect ${steps.toLocaleString()} daily steps, ${sitting} hrs seated time, and today's food nutrients.`,
+        userInsight: `Reflects ${steps.toLocaleString()} steps, ${sitting} hrs seated, and daily nutrients.`,
+        recommendations: ['Take hourly posture resets.', 'Include calcium-rich foods like curd, milk, or greens.']
+      },
+      digestive: {
+        score: systemScores.digestive,
+        state: classifyState(systemScores.digestive),
+        possibleResponses: [
+          nut.hasLoggedMeals ? `${calories} kcal and ${nut.totalFiber} g fibre logged today (${nut.balanceStatus.toLowerCase()}).` : 'Log your meals to see digestion insights.',
+          water < waterTarget * 0.8 ? `Water (${water} L) is below target, which can slow digestion.` : `${water} L of water helps food digest smoothly.`
+        ],
+        userInsight: `Based on today’s meals (${calories} kcal, ${nut.totalFiber} g fibre), ${water} L water, and stress (${stress}/10).`,
         recommendations: [
-          sitting >= 8 ? 'Change posture or stand up every hour to take pressure off your lower back and neck.' : 'Keep getting daily walking or weight-bearing movement.',
-          'Include foods like curd, milk, leafy greens, nuts, or dal to nourish bones naturally.'
+          nut.totalFiber < 18 ? 'Add a bowl of salad, vegetables, or whole fruit.' : 'Keep up the fibre intake!',
+          'Take a relaxed 10-minute walk after meals.'
+        ]
+      },
+      nervous: {
+        score: systemScores.nervous,
+        state: classifyState(systemScores.nervous),
+        possibleResponses: [
+          sleepHrs < 6.5 ? `${sleepHrs} hrs sleep can lower focus and raise fatigue.` : `${sleepHrs} hrs sleep supports a clearer mind.`,
+          screenHrs >= 8 ? `${screenHrs} hrs on screens adds mental and eye fatigue.` : `Screen time (${screenHrs} hrs) is manageable.`
+        ],
+        userInsight: `Based on ${sleepHrs} hrs sleep, stress ${stress}/10, and ${screenHrs} hrs screens.`,
+        recommendations: [
+          sleepHrs < sleepTarget ? `Aim for bed 30 min earlier toward ${sleepTarget} hrs.` : 'Protect your steady sleep routine.',
+          screenHrs >= 7.5 ? 'Keep screens off 30 minutes before sleep.' : 'Take brief eye breaks every hour.'
         ]
       }
     };
 
-    return { pillars, nutrition: nut, systemScores, insights };
+    return { pillars, systemScores, insights, nutritionSummary: nut };
   }
 
-  function computeAveragePillars(logs, profile) {
+  /**
+   * Automatic Progress Analysis across any array of daily logs.
+   */
+  function analyzeProgressPeriod(logs, profile) {
     if (!logs || logs.length === 0) {
-      return { hydration: 0, nutrition: 0, activity: 0, sleep: 0, mental: 0, overall: 0 };
-    }
-    const totals = logs.reduce(
-      (acc, l) => {
-        const p = scoreDayPillars(l, profile);
-        acc.hydration += p.hydration;
-        acc.nutrition += p.nutrition;
-        acc.activity += p.activity;
-        acc.sleep += p.sleep;
-        acc.mental += p.mental;
-        acc.overall += p.overall;
-        return acc;
-      },
-      { hydration: 0, nutrition: 0, activity: 0, sleep: 0, mental: 0, overall: 0 }
-    );
-    const n = logs.length;
-    return {
-      hydration: Math.round(totals.hydration / n),
-      nutrition: Math.round(totals.nutrition / n),
-      activity: Math.round(totals.activity / n),
-      sleep: Math.round(totals.sleep / n),
-      mental: Math.round(totals.mental / n),
-      overall: Math.round(totals.overall / n)
-    };
-  }
-
-  function generateRecommendations(log, profile) {
-    if (!log) return [];
-
-    const recs = [];
-    const nut = getNutritionSummary(log, profile);
-    const waterTarget = log.hydration?.targetLiters || profile?.waterTargetLiters || 2.5;
-    const water = log.hydration?.waterLiters ?? 0;
-    const sleepTarget = profile?.sleepTargetHours || 7.5;
-    const sleepHrs = log.sleep?.hours ?? 0;
-    const steps = log.activity?.steps ?? 0;
-    const stepTarget = profile?.stepTarget || 8000;
-    const exMin = log.activity?.exerciseMinutes ?? 0;
-    const sitting = log.activity?.sedentaryHours ?? 0;
-    const stress = log.mental?.stressLevel ?? 5;
-    const screenHrs = log.mental?.screenTimeHours ?? 6;
-
-    if (water < waterTarget * 0.85) {
-      const deficit = (waterTarget - water).toFixed(1);
-      recs.push({
-        id: 'rec-hydration',
-        pillar: 'Water',
-        priority: water < waterTarget * 0.65 ? 'Important' : 'Helpful Tip',
-        title: 'Drink a Little More Water Today',
-        triggerReason: `You logged ${water} L of water today, which is ${deficit} L short of your ${waterTarget} L goal.`,
-        affectedSystems: ['digestive', 'cardiovascular', 'muscular'],
-        internalContext: 'Your body needs steady water to digest food smoothly and keep blood flowing easily.',
-        externalEffect: 'Helps reduce thirst, afternoon tiredness, and workout fatigue.',
-        action: `Keep a bottle nearby and aim for ~${Math.min(0.5, Number(deficit)).toFixed(1)} L over the next couple of hours.`
-      });
+      return {
+        hasData: false,
+        improved: [],
+        decreased: [],
+        consistent: [],
+        attention: ['Start logging your daily habits and meals to see your progress story here.'],
+        nextFocus: 'Log today’s meals, water, sleep, and steps in Daily Log.'
+      };
     }
 
-    if (sleepHrs < sleepTarget - 0.6 || log.sleep?.consistency === 'Irregular') {
-      recs.push({
-        id: 'rec-sleep',
-        pillar: 'Sleep',
-        priority: sleepHrs < 6.0 ? 'Important' : 'Helpful Tip',
-        title: 'Get More Restful, Steady Sleep',
-        triggerReason: `You slept ${sleepHrs} hrs (goal: ${sleepTarget} hrs) with "${log.sleep?.consistency}" sleep timing.`,
-        affectedSystems: ['nervous', 'muscular', 'cardiovascular'],
-        internalContext: 'Short sleep gives your brain and muscles less overnight recovery time.',
-        externalEffect: 'Helps you wake up fresher, focus better, and feel less sore.',
-        action: 'Try winding down 30 minutes earlier tonight without bright phone screens.'
-      });
+    if (logs.length === 1) {
+      return {
+        hasData: true,
+        improved: [],
+        decreased: [],
+        consistent: [`1 day recorded (${logs[0].date}).`],
+        attention: ['Log at least 2–3 days to compare changes over time.'],
+        nextFocus: 'Check back tomorrow and log your day to start seeing trends.'
+      };
     }
 
-    if (sitting >= 8.0) {
-      recs.push({
-        id: 'rec-sitting',
-        pillar: 'Sitting Breaks',
-        priority: sitting >= 9.5 ? 'Important' : 'Helpful Tip',
-        title: 'Take Short Standing & Walking Breaks',
-        triggerReason: `You logged ${sitting} hours of sitting today.`,
-        affectedSystems: ['muscular', 'skeletal', 'cardiovascular'],
-        internalContext: 'Long sitting slows leg circulation and puts steady pressure on your back and joints.',
-        externalEffect: 'Short breaks help prevent evening stiffness and keep your energy fresher.',
-        action: 'Stand up and move for 3–5 minutes every hour of desk or study time.'
-      });
-    }
+    const asc = [...logs].sort((a, b) => (a.date > b.date ? 1 : -1));
+    const mid = Math.floor(asc.length / 2);
+    const earlier = asc.slice(0, mid);
+    const recent = asc.slice(mid);
 
-    if (steps < stepTarget * 0.8 || exMin < 20) {
-      recs.push({
-        id: 'rec-activity',
-        pillar: 'Movement',
-        priority: steps < stepTarget * 0.55 ? 'Important' : 'Helpful Tip',
-        title: 'Add a Simple Walk or Activity',
-        triggerReason: `You have ${steps.toLocaleString()} steps (goal: ${stepTarget.toLocaleString()}) and ${exMin} min of exercise today.`,
-        affectedSystems: ['cardiovascular', 'respiratory', 'muscular', 'skeletal'],
-        internalContext: 'Daily movement keeps your heart, lungs, muscles, and bones active and resilient.',
-        externalEffect: 'Builds everyday stamina and lifts your mood.',
-        action: 'Take a 15–20 minute brisk walk or stretch session today.'
-      });
-    }
+    const avg = (arr, fn) => arr.reduce((s, x) => s + fn(x), 0) / Math.max(1, arr.length);
 
-    if (nut.items.length === 0) {
-      recs.push({
-        id: 'rec-log-meals',
-        pillar: 'Food',
-        priority: 'Helpful Tip',
-        title: 'Log Today’s Meals for Smart Food Insights',
-        triggerReason: 'No meals have been added for today yet.',
-        affectedSystems: ['digestive', 'muscular', 'nervous'],
-        internalContext: 'Your meals supply calories, protein, and carbs that fuel energy and recovery.',
-        externalEffect: 'Helps you spot simple ways to balance your meals without counting macros yourself.',
-        action: 'Open Daily Log and select the Indian or everyday foods you ate today.'
-      });
-    } else if (nut.balanceStatus === 'Unbalanced' || nut.protein < nut.proteinTarget * 0.78 || nut.plantServings < 2) {
-      recs.push({
-        id: 'rec-nutrition',
-        pillar: 'Food & Nutrition',
-        priority: nut.balanceStatus === 'Unbalanced' ? 'Important' : 'Helpful Tip',
-        title: 'Round Out Your Meals with Protein & Greens',
-        triggerReason: `From your logged foods (~${nut.calories} kcal, ~${nut.protein}g protein), your meals could use ${nut.protein < nut.proteinTarget * 0.78 ? 'a bit more protein' : 'more vegetables or fruit'}.`,
-        affectedSystems: ['digestive', 'muscular', 'nervous'],
-        internalContext: 'Balanced protein and fiber keep blood energy steady and support muscle repair.',
-        externalEffect: 'Helps prevent afternoon energy dips and keeps digestion comfortable.',
-        action: 'Pair your next meal with dal, curd, paneer, eggs, fish, chicken, or a bowl of vegetables or fruit.'
-      });
-    }
-
-    if (stress >= 7 || screenHrs >= 8.5) {
-      recs.push({
-        id: 'rec-stress',
-        pillar: 'Mind & Stress',
-        priority: stress >= 8 ? 'Important' : 'Helpful Tip',
-        title: 'Give Your Mind a Screen-Free Pause',
-        triggerReason: `Stress is at ${stress}/10 with ${screenHrs} hours of screen time today.`,
-        affectedSystems: ['nervous', 'cardiovascular', 'respiratory', 'digestive'],
-        internalContext: 'Ongoing stress keeps your nerves tense and can affect breathing and digestion.',
-        externalEffect: 'Brief pauses help clear mental fog and make sleeping easier.',
-        action: 'Step away from screens for 10 minutes, stretch, or take slow deep breaths.'
-      });
-    }
-
-    const pillars = scoreDayPillars(log, profile);
-    if (pillars.overall >= 76) {
-      recs.push({
-        id: 'rec-maintain',
-        pillar: 'Keep Going',
-        priority: 'Great Job',
-        title: 'Your Daily Habits Are Working Together Well',
-        triggerReason: `Your water, food, movement, sleep, and stress habits are all in a healthy balance today.`,
-        affectedSystems: ['cardiovascular', 'respiratory', 'muscular', 'skeletal', 'digestive', 'nervous'],
-        internalContext: 'Balanced daily habits reinforce energy, recovery, and smooth digestion across all body systems.',
-        externalEffect: 'Helps you build lasting stamina, steadier mood, and better sleep.',
-        action: 'Keep repeating these simple daily habits consistently.'
-      });
-    }
-
-    return recs;
-  }
-
-  function buildLiveImpactAnalysis(inputs, profile) {
     const waterTarget = profile?.waterTargetLiters || 2.5;
-    const sleepHrs = Number(inputs.sleepHours ?? 7);
-    const water = Number(inputs.waterLiters ?? 2);
-    const steps = Number(inputs.steps ?? 7000);
-    const sitting = Number(inputs.sedentaryHours ?? 7.5);
-    const stress = Number(inputs.stressLevel ?? 5);
-    const balance = inputs.balanceStatus || 'Moderately Balanced';
+    const sleepTarget = profile?.sleepTargetHours || 7.5;
+    const stepTarget = profile?.stepTarget || 8000;
 
-    const triggers = [];
-    const affectedSet = new Set();
-    const responses = [];
-    const externals = [];
-    const actions = [];
+    const eSleep = avg(earlier, (l) => l.sleep?.hours || 0);
+    const rSleep = avg(recent, (l) => l.sleep?.hours || 0);
+    const eWater = avg(earlier, (l) => l.hydration?.waterLiters || 0);
+    const rWater = avg(recent, (l) => l.hydration?.waterLiters || 0);
+    const eSteps = avg(earlier, (l) => l.activity?.steps || 0);
+    const rSteps = avg(recent, (l) => l.activity?.steps || 0);
+    const eScreen = avg(earlier, (l) => l.mental?.screenTimeHours || 0);
+    const rScreen = avg(recent, (l) => l.mental?.screenTimeHours || 0);
+    const eProt = avg(earlier, (l) => getResolvedNutrition(l, profile).totalProtein);
+    const rProt = avg(recent, (l) => getResolvedNutrition(l, profile).totalProtein);
 
-    if (sleepHrs < 6.5) {
-      triggers.push(`Short sleep (${sleepHrs} hrs)`);
-      ['nervous', 'muscular', 'cardiovascular'].forEach((s) => affectedSet.add(s));
-      responses.push('Your brain gets less deep rest and your muscles have less time to recover overnight.');
-      externals.push('Morning tiredness, lower focus, and heavier workout fatigue');
-      actions.push('Aim for bedtime 30–45 minutes earlier tonight');
-    }
-    if (water < waterTarget * 0.8) {
-      triggers.push(`Low water (${water} L vs ${waterTarget} L)`);
-      ['digestive', 'cardiovascular', 'muscular'].forEach((s) => affectedSet.add(s));
-      responses.push('Less water leaves your stomach and blood flow slightly under-hydrated.');
-      externals.push('Thirst, lower exercise comfort, and afternoon sluggishness');
-      actions.push(`Drink ~${(waterTarget - water).toFixed(1)} L more water steadily today`);
-    }
-    if (sitting >= 8.5) {
-      triggers.push(`Long sitting (${sitting} hrs)`);
-      ['muscular', 'skeletal', 'cardiovascular'].forEach((s) => affectedSet.add(s));
-      responses.push('Staying seated slows blood flow in your legs and puts pressure on your back and joints.');
-      externals.push('Stiff back or shoulders and low afternoon energy');
-      actions.push('Stand and walk 3–5 minutes every hour');
-    }
-    if (balance === 'Unbalanced') {
-      triggers.push('Unbalanced meals');
-      ['digestive', 'muscular', 'nervous'].forEach((s) => affectedSet.add(s));
-      responses.push('Uneven food fuel can cause energy swings and give muscles less protein to recover.');
-      externals.push('Afternoon energy crashes and slower recovery');
-      actions.push('Include dal, veggies, curd, paneer, eggs, or fruit in your next meal');
-    }
-    if (stress >= 7) {
-      triggers.push(`High stress (${stress}/10)`);
-      ['nervous', 'respiratory', 'cardiovascular', 'digestive'].forEach((s) => affectedSet.add(s));
-      responses.push('High stress keeps your nerves alert, makes breathing shallower, and can upset digestion.');
-      externals.push('Mental fatigue, tight shoulders, and trouble unwinding');
-      actions.push('Take a 10-minute screen-free walk or slow breathing break');
-    }
-    if (steps >= 8000 && sleepHrs >= 7 && water >= waterTarget * 0.85) {
-      triggers.push(`Active movement (${steps.toLocaleString()} steps) + good sleep & water`);
-      ['cardiovascular', 'respiratory', 'muscular', 'skeletal', 'nervous'].forEach((s) => affectedSet.add(s));
-      responses.push('Movement, water, and rest work together to boost oxygen flow, energy, and recovery.');
-      externals.push('Steadier daytime stamina, clearer focus, and better mood');
-      actions.push('Keep repeating this balanced routine!');
-    }
+    const improved = [];
+    const decreased = [];
+    const consistent = [];
+    const attention = [];
 
-    if (triggers.length === 0) {
-      triggers.push(`Steady day (${steps.toLocaleString()} steps, ${sleepHrs} hrs sleep, ${water} L water)`);
-      ['cardiovascular', 'muscular', 'digestive', 'nervous'].forEach((s) => affectedSet.add(s));
-      responses.push('Your daily habits are keeping your body systems on a steady baseline.');
-      externals.push('Comfortable everyday energy with room to boost stamina through small upgrades');
-      actions.push('Aim for 8,000 steps and steady water sips');
-    }
+    if (rSleep - eSleep >= 0.35) improved.push(`Average sleep improved from ${eSleep.toFixed(1)} to ${rSleep.toFixed(1)} hrs.`);
+    else if (eSleep - rSleep >= 0.35) decreased.push(`Average sleep dipped from ${eSleep.toFixed(1)} to ${rSleep.toFixed(1)} hrs.`);
+    else if (rSleep >= sleepTarget - 0.5) consistent.push(`Sleep stayed steady near ${rSleep.toFixed(1)} hrs/night.`);
+
+    if (rWater - eWater >= 0.25) improved.push(`Daily water intake rose from ${eWater.toFixed(1)} L to ${rWater.toFixed(1)} L.`);
+    else if (eWater - rWater >= 0.25) decreased.push(`Water intake dropped from ${eWater.toFixed(1)} L to ${rWater.toFixed(1)} L.`);
+    else if (rWater >= waterTarget * 0.9) consistent.push(`Hydration stayed consistent around ${rWater.toFixed(1)} L/day.`);
+
+    if (rSteps - eSteps >= 600) improved.push(`Daily walking increased from ${Math.round(eSteps).toLocaleString()} to ${Math.round(rSteps).toLocaleString()} steps.`);
+    else if (eSteps - rSteps >= 600) decreased.push(`Daily steps decreased from ${Math.round(eSteps).toLocaleString()} to ${Math.round(rSteps).toLocaleString()}.`);
+    else if (rSteps >= stepTarget * 0.85) consistent.push(`Movement stayed steady around ${Math.round(rSteps).toLocaleString()} steps/day.`);
+
+    if (eScreen - rScreen >= 0.6) improved.push(`Screen time reduced from ${eScreen.toFixed(1)} to ${rScreen.toFixed(1)} hrs/day.`);
+    else if (rScreen - eScreen >= 0.6) decreased.push(`Screen time increased from ${eScreen.toFixed(1)} to ${rScreen.toFixed(1)} hrs/day.`);
+
+    if (rProt - eProt >= 6) improved.push(`Average protein rose from ${Math.round(eProt)}g to ${Math.round(rProt)}g/day.`);
+
+    const lowWaterDays = asc.filter((l) => (l.hydration?.waterLiters || 0) < waterTarget * 0.85).length;
+    if (lowWaterDays > 0) attention.push(`Water intake was below your ${waterTarget} L target on ${lowWaterDays} of ${asc.length} days.`);
+
+    const shortSleepDays = asc.filter((l) => (l.sleep?.hours || 0) < sleepTarget - 0.8).length;
+    if (shortSleepDays > 0) attention.push(`Sleep was under ${(sleepTarget - 0.8).toFixed(1)} hrs on ${shortSleepDays} days.`);
+
+    const highScreenDays = asc.filter((l) => (l.mental?.screenTimeHours || 0) >= 8).length;
+    if (highScreenDays > 0) attention.push(`Screen time exceeded 8 hrs on ${highScreenDays} days.`);
+
+    let nextFocus = 'Keep up your consistent daily routine and balanced home-cooked meals.';
+    if (lowWaterDays >= Math.ceil(asc.length / 2)) nextFocus = 'Focus next on carrying a water bottle to hit your daily hydration goal consistently.';
+    else if (shortSleepDays >= Math.ceil(asc.length / 2)) nextFocus = 'Focus next on protecting a 30-minute earlier bedtime routine.';
+    else if (rSteps < stepTarget * 0.8) nextFocus = 'Focus next on adding a short 15–20 minute daily walk.';
 
     return {
-      title: 'How Your Current Habits Affect Your Body',
-      severity: triggers.some((t) => t.includes('Short') || t.includes('Low') || t.includes('Long') || t.includes('High') || t.includes('Unbalanced'))
-        ? 'caution'
-        : 'positive',
-      lifestyleActivity: triggers.join(' • '),
-      affectedSystems: Array.from(affectedSet),
-      internalResponse: responses.join(' '),
-      externalEffects: externals,
-      recommendation: actions.join(' • ')
+      hasData: true,
+      improved,
+      decreased,
+      consistent,
+      attention,
+      nextFocus
     };
   }
 
-  function analyzeExternalDomains(dailyLogs, externalLogs, profile) {
-    const recent = (dailyLogs || []).slice(0, 7);
-    const avg = computeAveragePillars(recent, profile);
-    const latestMeasured = (externalLogs || []).find((e) => e.entryType === 'measured');
-    const latestExternal = (externalLogs || [])[0];
+  /**
+   * Future Health Trend Prediction (7, 30, 90 days) based strictly on actual history.
+   * Requires >= 3 days of records; never fabricates predictions when data is insufficient.
+   */
+  function predictFutureTrends(dailyLogs, profile, horizonDays = 30, whatIf = {}) {
+    const asc = [...(dailyLogs || [])].sort((a, b) => (a.date > b.date ? 1 : -1));
+    if (asc.length < 3) {
+      return {
+        sufficientData: false,
+        daysRecorded: asc.length,
+        requiredDays: 3,
+        message: `You currently have ${asc.length} recorded day${asc.length === 1 ? '' : 's'}. Log at least 3 days of your own habits so BODYVERSE can spot real patterns without guessing.`
+      };
+    }
 
-    const avgSteps = recent.length
-      ? Math.round(recent.reduce((s, l) => s + (l.activity?.steps || 0), 0) / recent.length)
-      : 0;
-    const avgSleep = recent.length
-      ? (recent.reduce((s, l) => s + (l.sleep?.hours || 0), 0) / recent.length).toFixed(1)
-      : '0.0';
-    const avgEx = recent.length
-      ? Math.round(recent.reduce((s, l) => s + (l.activity?.exerciseMinutes || 0), 0) / recent.length)
-      : 0;
+    const n = asc.length;
+    const recent = asc.slice(-Math.min(14, n));
+    const avg = (fn) => recent.reduce((s, x) => s + fn(x), 0) / recent.length;
 
-    return [
-      {
-        id: 'endurance',
-        title: 'Stamina & Daily Energy',
-        indicatorScore: Math.round(avg.activity * 0.65 + avg.hydration * 0.2 + avg.sleep * 0.15),
-        dataType: 'Estimated from Habits',
-        driverSummary: `7-day avg: ${avgSteps.toLocaleString()} steps/day & ${avgEx} min exercise/day`,
-        internalLink: 'Heart & lungs adapting to regular movement',
-        possibleExternalChange:
-          avg.activity >= 72
-            ? 'Regular walking and exercise help you climb stairs and stay active with less breathlessness.'
-            : 'Lighter movement keeps stamina steady; adding short daily walks gradually builds energy.',
-        measuredNote: latestExternal?.enduranceRating
-          ? `Your own rating: ${latestExternal.enduranceRating}/10 (${latestExternal.date})`
-          : 'You have not rated your stamina yet.'
+    const baseSleep = avg((l) => l.sleep?.hours || 7);
+    const baseWater = avg((l) => l.hydration?.waterLiters || 2);
+    const baseSteps = avg((l) => l.activity?.steps || 5000);
+    const baseExercise = avg((l) => l.activity?.exerciseMinutes || 15);
+    const baseProtein = avg((l) => getResolvedNutrition(l, profile).totalProtein);
+    const baseOverall = avg((l) => scoreDayPillars(l, profile).overall);
+
+    const waterTarget = profile?.waterTargetLiters || 2.5;
+    const sleepTarget = profile?.sleepTargetHours || 7.5;
+    const stepTarget = profile?.stepTarget || 8000;
+    const proteinTarget = getResolvedNutrition(recent[recent.length - 1], profile).targets.protein;
+
+    // Gentle slope from recent half vs earlier half (capped conservatively)
+    const half = Math.max(1, Math.floor(recent.length / 2));
+    const prevOverall = recent.slice(0, half).reduce((s, l) => s + scoreDayPillars(l, profile).overall, 0) / half;
+    const currOverall = recent.slice(half).reduce((s, l) => s + scoreDayPillars(l, profile).overall, 0) / Math.max(1, recent.length - half);
+    const rawSlopePerStep = clamp((currOverall - prevOverall) / Math.max(2, recent.length), -1.5, 1.8);
+
+    // Apply interactive "What If I Continue?" habit adjustments
+    let whatIfBoost = 0;
+    const appliedScenarios = [];
+    if (whatIf.sleepRegular) {
+      whatIfBoost += baseSleep < sleepTarget ? 8 : 3;
+      appliedScenarios.push('Sleeping regularly (7.5+ hrs)');
+    }
+    if (whatIf.increaseExercise) {
+      whatIfBoost += baseSteps < stepTarget ? 9 : 4;
+      appliedScenarios.push('Increasing daily walking & exercise');
+    }
+    if (whatIf.improveProtein) {
+      whatIfBoost += baseProtein < proteinTarget ? 7 : 3;
+      appliedScenarios.push('Improving daily protein balance');
+    }
+    if (whatIf.maintainWater) {
+      whatIfBoost += baseWater < waterTarget ? 7 : 3;
+      appliedScenarios.push('Meeting your daily water target');
+    }
+
+    const horizonScale = horizonDays === 7 ? 0.45 : horizonDays === 30 ? 0.85 : 1.15;
+    const projectedCurrentEnd = clamp(Math.round(currOverall + rawSlopePerStep * 5 * horizonScale), 20, 96);
+    const projectedWhatIfEnd = clamp(Math.round(projectedCurrentEnd + whatIfBoost * horizonScale), 25, 98);
+
+    // Build chart points (History + Projected points)
+    const histLabels = recent.map((l) => l.date.slice(5));
+    const histValues = recent.map((l) => scoreDayPillars(l, profile).overall);
+
+    const stepDays = horizonDays === 7 ? [3, 7] : horizonDays === 30 ? [10, 20, 30] : [30, 60, 90];
+    const projLabels = stepDays.map((d) => `+${d}d`);
+
+    const currentProjPoints = stepDays.map((_, idx) => {
+      const ratio = (idx + 1) / stepDays.length;
+      return Math.round(currOverall + (projectedCurrentEnd - currOverall) * ratio);
+    });
+    const whatIfProjPoints = stepDays.map((_, idx) => {
+      const ratio = (idx + 1) / stepDays.length;
+      return Math.round(currOverall + (projectedWhatIfEnd - currOverall) * ratio);
+    });
+
+    const influencingHabits = [];
+    if (baseSleep >= sleepTarget - 0.3) influencingHabits.push(`Steady sleep (~${baseSleep.toFixed(1)} hrs) supports recovery.`);
+    else influencingHabits.push(`Short average sleep (~${baseSleep.toFixed(1)} hrs) may hold back daytime energy.`);
+
+    if (baseWater >= waterTarget * 0.9) influencingHabits.push(`Good hydration (~${baseWater.toFixed(1)} L) helps steady consistency.`);
+    else influencingHabits.push(`Below-target water (~${baseWater.toFixed(1)} L vs ${waterTarget} L) reduces consistency.`);
+
+    if (baseSteps >= stepTarget * 0.9 && baseExercise >= 25) influencingHabits.push(`Consistent activity (~${Math.round(baseSteps).toLocaleString()} steps) supports stamina.`);
+    else influencingHabits.push(`Lower movement (~${Math.round(baseSteps).toLocaleString()} steps) limits endurance gains.`);
+
+    return {
+      sufficientData: true,
+      daysRecorded: n,
+      horizonDays,
+      averages: {
+        sleep: Number(baseSleep.toFixed(1)),
+        water: Number(baseWater.toFixed(1)),
+        steps: Math.round(baseSteps),
+        exercise: Math.round(baseExercise),
+        protein: Math.round(baseProtein),
+        overall: Math.round(baseOverall)
       },
-      {
-        id: 'strength-recovery',
-        title: 'Muscle Recovery & Strength Feel',
-        indicatorScore: Math.round(avg.nutrition * 0.4 + avg.sleep * 0.35 + avg.activity * 0.25),
-        dataType: 'Estimated from Habits',
-        driverSummary: `Food support ${avg.nutrition}/100 • Sleep support ${avg.sleep}/100`,
-        internalLink: 'Protein from meals + overnight muscle repair during sleep',
-        possibleExternalChange:
-          avg.nutrition >= 70 && avg.sleep >= 70
-            ? 'Good food and sleep help muscles bounce back smoothly after exercise.'
-            : 'Short sleep or low protein meals can make soreness linger a bit longer.',
-        measuredNote: latestExternal?.strengthFeel
-          ? `Your note: "${latestExternal.strengthFeel}"`
-          : 'Add a quick note below about how your muscles feel.'
+      projectedCurrentEnd,
+      projectedWhatIfEnd,
+      appliedScenarios,
+      influencingHabits,
+      chart: {
+        labels: [...histLabels, ...projLabels],
+        historySeries: [...histValues, ...projLabels.map(() => null)],
+        currentProjSeries: [...histValues.map((_, i) => (i === histValues.length - 1 ? histValues[i] : null)), ...currentProjPoints],
+        whatIfProjSeries: [...histValues.map((_, i) => (i === histValues.length - 1 ? histValues[i] : null)), ...whatIfProjPoints]
       },
-      {
-        id: 'energy-performance',
-        title: 'Alertness & Daytime Focus',
-        indicatorScore: Math.round(avg.sleep * 0.35 + avg.hydration * 0.25 + avg.mental * 0.25 + avg.nutrition * 0.15),
-        dataType: 'Estimated from Habits',
-        driverSummary: `Water ${avg.hydration}/100 • Stress & screen balance ${avg.mental}/100`,
-        internalLink: 'Well-rested brain + steady food energy + hydration',
-        possibleExternalChange:
-          avg.sleep >= 70 && avg.hydration >= 70
-            ? 'Steadier sleep and water help prevent mid-afternoon sluggishness.'
-            : 'Low water, high stress, or short sleep often show up as afternoon tiredness.',
-        measuredNote: latestExternal?.energyRating
-          ? `Your energy rating: ${latestExternal.energyRating}/10 (${latestExternal.date})`
-          : 'No energy rating logged yet.'
-      },
-      {
-        id: 'body-composition',
-        title: 'Weight & Body Measurements',
-        indicatorScore: Math.round(avg.nutrition * 0.45 + avg.activity * 0.4 + avg.sleep * 0.15),
-        dataType: latestMeasured ? 'Actual Measured Data' : 'Estimated Context',
-        driverSummary: `Profile weight: ${profile?.weightKg || '--'} kg`,
-        internalLink: 'Daily food balance + movement + sleep consistency',
-        possibleExternalChange:
-          'Healthy physical changes happen gradually over weeks—steady everyday habits matter far more than a single day.',
-        measuredNote: latestMeasured
-          ? `Measured (${latestMeasured.date}): ${latestMeasured.weightKg} kg${latestMeasured.waistCm ? `, Waist ${latestMeasured.waistCm} cm` : ''}${latestMeasured.restingHrBpm ? `, Resting HR ${latestMeasured.restingHrBpm} bpm` : ''}`
-          : 'Log your actual scale weight or waist measurement below to track real progress.'
-      },
-      {
-        id: 'sleep-recovery-pattern',
-        title: 'Sleep & Waking Freshness',
-        indicatorScore: avg.sleep,
-        dataType: 'Your Sleep Pattern',
-        driverSummary: `7-day avg sleep: ${avgSleep} hrs/night`,
-        internalLink: 'Brain rest & calm overnight heart rhythm',
-        possibleExternalChange:
-          Number(avgSleep) >= 7
-            ? 'Consistent sleep helps you wake up refreshed and handle daily stress calmly.'
-            : 'Short nights often show up as morning grogginess and lower patience.',
-        measuredNote: latestExternal?.sleepRecoveryNotes
-          ? `Note: "${latestExternal.sleepRecoveryNotes}"`
-          : 'No sleep note logged yet.'
+      summaryText:
+        appliedScenarios.length > 0
+          ? `Over the next ${horizonDays} days, continuing current habits keeps your lifestyle consistency near ${projectedCurrentEnd}/100, while ${appliedScenarios.join(' + ').toLowerCase()} could lift estimated habit consistency toward ${projectedWhatIfEnd}/100.`
+          : `Based on your last ${recent.length} recorded days, continuing your current routine points toward ${projectedCurrentEnd >= currOverall ? 'steady or improving' : 'slightly dipping'} habit consistency over the next ${horizonDays} days.`
+    };
+  }
+
+  /**
+   * Honest Client-Side Medical Report Text Extractor (PDF / Image).
+   * Reads printable ASCII text in PDFs/TXT when present; never invents findings for scanned/image files.
+   */
+  function analyzeMedicalReportFile(file) {
+    return new Promise((resolve) => {
+      if (!file) {
+        resolve({ readableTextFound: false, extractedConditions: [], extractedFindings: [], note: 'No file selected.' });
+        return;
       }
+      const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+      if (isImage) {
+        resolve({
+          fileName: file.name,
+          fileType: file.type || 'image',
+          readableTextFound: false,
+          extractedConditions: [],
+          extractedFindings: [],
+          note: 'Image uploaded. Browser-only mode cannot run medical OCR on images — please type or confirm any key values below.'
+        });
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const buf = ev.target.result;
+          const bytes = new Uint8Array(buf);
+          let text = '';
+          for (let i = 0; i < Math.min(bytes.length, 350000); i++) {
+            const c = bytes[i];
+            if ((c >= 32 && c <= 126) || c === 10 || c === 13) text += String.fromCharCode(c);
+          }
+
+          const lower = text.toLowerCase();
+          const detectedConditions = [];
+          const findings = [];
+
+          if (/\bdiabetes\b|\bhba1c\b|\bhyperglycemia\b/.test(lower)) detectedConditions.push('Diabetes');
+          if (/\bhypertension\b|\bhigh blood pressure\b/.test(lower)) detectedConditions.push('Hypertension');
+          if (/\bthyroid\b|\bhypothyroid\b|\bhyperthyroid\b|\btsh\b/.test(lower)) detectedConditions.push('Thyroid Disorder');
+          if (/\bpcos\b|\bpolycystic\b/.test(lower)) detectedConditions.push('PCOS');
+          if (/\banemia\b|\banaemia\b/.test(lower)) detectedConditions.push('Anemia');
+          if (/\bcholesterol\b|\bdyslipidemia\b/.test(lower)) detectedConditions.push('High Cholesterol');
+
+          const patterns = [
+            { label: 'HbA1c', re: /hba1c[^0-9]{0,16}(\d+(?:\.\d+)?)\s*%?/i, unit: '%' },
+            { label: 'Fasting Glucose', re: /(?:fasting\s*(?:blood\s*)?(?:glucose|sugar)|fbs)[^0-9]{0,16}(\d+(?:\.\d+)?)/i, unit: 'mg/dL' },
+            { label: 'TSH', re: /\btsh\b[^0-9]{0,16}(\d+(?:\.\d+)?)/i, unit: 'mIU/L' },
+            { label: 'Hemoglobin', re: /(?:hemoglobin|haemoglobin|\bhb\b)[^0-9]{0,16}(\d+(?:\.\d+)?)/i, unit: 'g/dL' },
+            { label: 'Blood Pressure', re: /(?:bp|blood pressure)[^0-9]{0,16}(\d{2,3}\s*\/\s*\d{2,3})/i, unit: 'mmHg' },
+            { label: 'Vitamin D', re: /vitamin\s*d[^0-9]{0,16}(\d+(?:\.\d+)?)/i, unit: 'ng/mL' }
+          ];
+
+          patterns.forEach((p) => {
+            const m = text.match(p.re);
+            if (m && m[1]) findings.push(`${p.label}: ${m[1]} ${p.unit}`.trim());
+          });
+
+          const readableTextFound = detectedConditions.length > 0 || findings.length > 0;
+          resolve({
+            fileName: file.name,
+            fileType: file.type || 'application/pdf',
+            readableTextFound,
+            extractedConditions: [...new Set(detectedConditions)],
+            extractedFindings: findings,
+            note: readableTextFound
+              ? 'We found readable text in this file. Please review and confirm these extracted details before saving.'
+              : 'This PDF appears scanned or compressed so text could not be read automatically in the browser. Please enter any relevant summary below.'
+          });
+        } catch (err) {
+          resolve({
+            fileName: file.name,
+            readableTextFound: false,
+            extractedConditions: [],
+            extractedFindings: [],
+            note: 'Could not read text from this file automatically. Please enter key details manually.'
+          });
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  /**
+   * Generates a real, downloadable binary PDF report in pure JS (no external library needed).
+   */
+  function downloadHealthReportPDF(profile, logs, rangeLabel) {
+    const safeText = (str) =>
+      String(str || '')
+        .replace(/[^\x20-\x7E]/g, '-')
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)');
+
+    const lines = [
+      'BODYVERSE - PERSONAL WELLNESS & PROGRESS REPORT',
+      `Name: ${profile?.name || 'User'} | Age: ${profile?.age || '--'} | Goal: ${profile?.fitnessGoal || '--'}`,
+      `Report Period: ${rangeLabel} | Generated: ${new Date().toISOString().slice(0, 10)}`,
+      '------------------------------------------------------------------------',
+      'Note: Nutrition & lifestyle figures are habit-based estimates, not clinical diagnoses.',
+      ''
     ];
+
+    const analysis = analyzeProgressPeriod(logs, profile);
+    if (analysis.hasData) {
+      lines.push('PROGRESS HIGHLIGHTS:');
+      analysis.improved.forEach((t) => lines.push(`+ Improved: ${t}`));
+      analysis.decreased.forEach((t) => lines.push(`- Decreased: ${t}`));
+      analysis.attention.forEach((t) => lines.push(`! Attention: ${t}`));
+      lines.push(`Next Focus: ${analysis.nextFocus}`);
+      lines.push('');
+    }
+
+    lines.push('DAILY LOG SUMMARY:');
+    logs.slice(0, 22).forEach((l) => {
+      const nut = getResolvedNutrition(l, profile);
+      const sleepEst = estimateSleepQuality(l.sleep?.hours, l.sleep?.consistency, l.mental?.screenTimeHours);
+      lines.push(
+        `${l.date} | Food: ${nut.totalCalories}kcal (${nut.totalProtein}g P, ${nut.totalCarbs}g C, ${nut.totalFats}g F) | Water: ${l.hydration?.waterLiters}L | Steps: ${l.activity?.steps} | Sleep: ${l.sleep?.hours}h (${sleepEst.label}) | Screens: ${l.mental?.screenTimeHours}h`
+      );
+    });
+
+    // Build minimal valid single-page PDF with Helvetica font
+    let streamContent = 'BT\n/F1 10 Tf\n40 760 Td\n14 TL\n';
+    lines.slice(0, 46).forEach((line, idx) => {
+      const clipped = safeText(line.slice(0, 96));
+      if (idx === 0) streamContent += `(${clipped}) Tj\n`;
+      else streamContent += `T* (${clipped}) Tj\n`;
+    });
+    streamContent += 'ET';
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+      `4 0 obj\n<< /Length ${streamContent.length} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
+      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n'
+    ];
+
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    objects.forEach((obj) => {
+      offsets.push(pdf.length);
+      pdf += obj;
+    });
+    const xrefPos = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objects.length; i++) {
+      pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+    }
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+
+    const blob = new Blob([pdf], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `BODYVERSE-Health-Report-${new Date().toISOString().slice(0, 10)}.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return {
-    getNutritionSummary,
+    getResolvedNutrition,
+    estimateSleepQuality,
     scoreDayPillars,
     classifyState,
+    generateFiveCategoryRecommendations,
     analyzeBodySystems,
-    computeAveragePillars,
-    generateRecommendations,
-    buildLiveImpactAnalysis,
-    analyzeExternalDomains
+    analyzeProgressPeriod,
+    predictFutureTrends,
+    analyzeMedicalReportFile,
+    downloadHealthReportPDF
   };
 })();

@@ -1,14 +1,15 @@
 /**
- * BODYVERSE - Chart.js React Wrapper Components
- * Clean dark-mode telemetry styling and safe chart instance lifecycle.
+ * BODYVERSE - Theme-Aware Chart.js Wrappers
+ * Automatically adapts colors for Light Mode and Dark Mode.
  */
 
 window.BodyverseCharts = (function () {
   const { useEffect, useRef } = React;
 
-  function BaseChart({ type, data, options, height = 240 }) {
+  function BaseChart({ type, data, options, height = 220, theme = 'light' }) {
     const canvasRef = useRef(null);
     const chartRef = useRef(null);
+    const isDark = theme === 'dark';
 
     useEffect(() => {
       if (!canvasRef.current || !window.Chart) return;
@@ -16,6 +17,8 @@ window.BodyverseCharts = (function () {
         chartRef.current.destroy();
       }
       const ctx = canvasRef.current.getContext('2d');
+      const legendColor = isDark ? '#F4F3FA' : '#171B35';
+
       chartRef.current = new window.Chart(ctx, {
         type,
         data,
@@ -26,17 +29,17 @@ window.BodyverseCharts = (function () {
           plugins: {
             legend: {
               labels: {
-                color: '#cbd5e1',
-                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 },
+                color: legendColor,
+                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '600' },
                 usePointStyle: true,
                 boxWidth: 8
               }
             },
             tooltip: {
-              backgroundColor: 'rgba(8, 15, 34, 0.94)',
-              titleColor: '#f8fafc',
-              bodyColor: '#cbd5e1',
-              borderColor: 'rgba(56, 189, 248, 0.35)',
+              backgroundColor: isDark ? '#293451' : '#171B35',
+              titleColor: '#F4F3FA',
+              bodyColor: '#E2E8F0',
+              borderColor: '#35C6B0',
               borderWidth: 1,
               padding: 10,
               cornerRadius: 10
@@ -52,7 +55,7 @@ window.BodyverseCharts = (function () {
           chartRef.current = null;
         }
       };
-    }, [type, JSON.stringify(data), JSON.stringify(options)]);
+    }, [type, theme, JSON.stringify(data), JSON.stringify(options)]);
 
     return (
       <div style={{ height: `${height}px`, position: 'relative', width: '100%' }}>
@@ -61,73 +64,51 @@ window.BodyverseCharts = (function () {
     );
   }
 
-  function LineTrendChart({ labels, datasets, height = 250, yMax = 100 }) {
+  function LineTrendChart({ labels, datasets, height = 220, yMax, yMin = 0, theme = 'light' }) {
+    const isDark = theme === 'dark';
+    const gridColor = isDark ? 'rgba(169, 154, 239, 0.14)' : 'rgba(23, 27, 53, 0.08)';
+    const tickColor = isDark ? '#C2C5E2' : '#52597A';
+
     const data = { labels, datasets };
     const options = {
       scales: {
         x: {
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-          ticks: { color: '#94a3b8', font: { size: 11 } }
+          grid: { color: gridColor },
+          ticks: { color: tickColor, font: { size: 11 } }
         },
         y: {
-          min: 0,
-          max: yMax,
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-          ticks: { color: '#94a3b8', font: { size: 11 } }
+          min: yMin,
+          ...(yMax !== undefined ? { max: yMax } : {}),
+          grid: { color: gridColor },
+          ticks: { color: tickColor, font: { size: 11 } }
         }
       }
     };
-    return <BaseChart type="line" data={data} options={options} height={height} />;
+    return <BaseChart type="line" data={data} options={options} height={height} theme={theme} />;
   }
 
-  function BarComparisonChart({ labels, datasets, height = 240, yMax }) {
+  function BarComparisonChart({ labels, datasets, height = 220, yMax, theme = 'light' }) {
+    const isDark = theme === 'dark';
+    const gridColor = isDark ? 'rgba(169, 154, 239, 0.14)' : 'rgba(23, 27, 53, 0.08)';
+    const tickColor = isDark ? '#C2C5E2' : '#52597A';
+
     const data = { labels, datasets };
     const options = {
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: '#94a3b8', font: { size: 11 } }
+          ticks: { color: tickColor, font: { size: 11 } }
         },
         y: {
           beginAtZero: true,
-          ...(yMax ? { max: yMax } : {}),
-          grid: { color: 'rgba(148, 163, 184, 0.08)' },
-          ticks: { color: '#94a3b8', font: { size: 11 } }
+          ...(yMax !== undefined ? { max: yMax } : {}),
+          grid: { color: gridColor },
+          ticks: { color: tickColor, font: { size: 11 } }
         }
       }
     };
-    return <BaseChart type="bar" data={data} options={options} height={height} />;
+    return <BaseChart type="bar" data={data} options={options} height={height} theme={theme} />;
   }
 
-  function RadarAlignmentChart({ labels, values, label = 'Current Alignment', height = 260 }) {
-    const data = {
-      labels,
-      datasets: [
-        {
-          label,
-          data: values,
-          backgroundColor: 'rgba(34, 211, 238, 0.2)',
-          borderColor: '#22d3ee',
-          pointBackgroundColor: '#38bdf8',
-          pointBorderColor: '#0f172a',
-          borderWidth: 2
-        }
-      ]
-    };
-    const options = {
-      scales: {
-        r: {
-          min: 0,
-          max: 100,
-          angleLines: { color: 'rgba(148, 163, 184, 0.14)' },
-          grid: { color: 'rgba(148, 163, 184, 0.14)' },
-          pointLabels: { color: '#cbd5e1', font: { size: 11, weight: '600' } },
-          ticks: { display: false, stepSize: 25 }
-        }
-      }
-    };
-    return <BaseChart type="radar" data={data} options={options} height={height} />;
-  }
-
-  return { LineTrendChart, BarComparisonChart, RadarAlignmentChart };
+  return { LineTrendChart, BarComparisonChart };
 })();

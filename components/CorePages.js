@@ -1,233 +1,229 @@
 /**
- * BODYVERSE - Simplified Everyday Core Pages:
- * 1. DashboardPage ("Home")
- * 2. DigitalBodyPage ("My Body" — Interactive 6-System Body Visualization)
- * 3. TrackerPage ("Daily Log" — Smart Automatic Indian & Everyday Food Calculator)
+ * BODYVERSE - Core Pages:
+ * 1. Home (DashboardPage)
+ * 2. My Body Insights (DigitalBodyPage)
+ * 3. Daily Log (TrackerPage: Guided Meals -> Habits -> 5-Category Recommendations)
  */
 
 window.BodyverseCorePages = (function () {
   const { useState, useEffect } = React;
   const { Icon } = window.BodyverseIcons;
   const { AnatomyTwinSVG } = window.BodyverseAnatomy;
-  const { LineTrendChart, RadarAlignmentChart } = window.BodyverseCharts;
-  const { SYSTEMS, SYSTEM_ORDER } = window.BodyverseData;
-  const FoodDB = window.BodyverseFoodDB;
+  const { SmartNutritionCard } = window.BodyverseNutritionUI;
+  const { SYSTEMS } = window.BodyverseData;
   const Engine = window.BodyverseEngine;
 
   /* ========================================================================
-     1. HOME (DASHBOARD)
+     1. HOME (CLEAN DASHBOARD)
      ======================================================================== */
-  function DashboardPage({ profile, dailyLogs, onNavigate }) {
-    const latestLog = dailyLogs[0] || window.BodyverseStorage.createEmptyDailyLog(null, profile);
-    const analysis = Engine.analyzeBodySystems(latestLog, profile, dailyLogs);
-    const recs = Engine.generateRecommendations(latestLog, profile);
-    const [showRadar, setShowRadar] = useState(false);
+  function DashboardPage({ profile, dailyLogs, routine, theme, onNavigate }) {
+    const todayStr = window.BodyverseData.daysAgoISO(0);
+    const hasLogs = dailyLogs && dailyLogs.length > 0;
+    const latestLog = hasLogs ? dailyLogs[0] : null;
+    const nut = latestLog ? Engine.getResolvedNutrition(latestLog, profile) : null;
+    const sleepEst = latestLog
+      ? Engine.estimateSleepQuality(latestLog.sleep?.hours, latestLog.sleep?.consistency, latestLog.mental?.screenTimeHours)
+      : null;
+    const fiveRecs = latestLog ? Engine.generateFiveCategoryRecommendations(latestLog, profile) : [];
 
-    const nut = analysis.nutrition;
-    const status = Engine.classifyState(analysis.pillars.overall);
-
-    const last7 = [...dailyLogs].slice(0, 7).reverse();
-    const chartLabels = last7.map((l) => l.date.slice(5));
-    const trendDatasets = [
-      {
-        label: 'Daily Balance',
-        data: last7.map((l) => Engine.scoreDayPillars(l, profile).overall),
-        borderColor: '#22d3ee',
-        backgroundColor: 'rgba(34, 211, 238, 0.12)',
-        fill: true,
-        tension: 0.35
-      },
-      {
-        label: 'Sleep',
-        data: last7.map((l) => Engine.scoreDayPillars(l, profile).sleep),
-        borderColor: '#a855f7',
-        tension: 0.35
-      }
-    ];
-
-    const waterTarget = latestLog.hydration?.targetLiters || profile?.waterTargetLiters || 2.5;
-    const waterPct = Math.min(100, Math.round(((latestLog.hydration?.waterLiters || 0) / waterTarget) * 100));
+    const waterTarget = latestLog?.hydration?.targetLiters || profile?.waterTargetLiters || 2.5;
+    const routineItems = routine?.items || [];
+    const routineDone = routineItems.filter((i) => routine?.statusByDate?.[todayStr]?.[i.id] === 'completed').length;
 
     return (
       <div className="space-y-6">
-        {/* Friendly Welcome Banner */}
-        <div className="bv-glass-bright rounded-3xl p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-2 max-w-2xl">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${status.badgeClass}`}>
-                Today’s Summary: {status.label}
-              </span>
-              <span className="text-xs text-slate-400">Latest log: {latestLog.date}</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Hi, <span className="bv-gradient-text">{profile?.name || 'there'}</span>
+        {/* Welcome Banner */}
+        <div className="bv-card-accent rounded-3xl p-5 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-2 max-w-xl">
+            <h1 className="text-2xl sm:text-3xl font-extrabold bv-text">
+              Hi, {profile?.name || 'there'}
             </h1>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Your daily habits are working together for a{' '}
-              <strong className="text-white">{analysis.pillars.overall}/100</strong> overall daily balance.
-              Tap <strong>My Body</strong> to see how your food, water, movement, and sleep affect each organ system.
+            <p className="text-sm bv-muted leading-relaxed">
+              {hasLogs
+                ? `Showing your latest summary from ${latestLog.date}. Every meal, glass of water, and walk shapes how your body feels.`
+                : 'Welcome to BODYVERSE! Log your first meal and daily habits to unlock personalized insights and trends.'}
             </p>
+            {profile?.medicalConditions?.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {profile.medicalConditions.map((c) => (
+                  <span key={c} className="bv-badge-lavender text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+                    Note: {c}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate('digital-body')}
-              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bv-btn-primary text-white font-bold text-sm flex items-center justify-center gap-2"
-            >
-              <Icon name="eye" size={18} />
-              <span>Explore My Body</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('tracker')}
-              className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bv-btn-secondary text-cyan-100 font-semibold text-sm flex items-center justify-center gap-2"
+              className="px-5 py-3 rounded-2xl bv-btn-primary text-sm flex items-center gap-2"
             >
-              <Icon name="plus" size={17} />
-              <span>Log Today</span>
+              <Icon name="plus" size={16} />
+              <span>{hasLogs ? 'Log Today' : 'Start Daily Log'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('digital-body')}
+              className="px-4 py-3 rounded-2xl bv-btn-secondary text-sm font-semibold flex items-center gap-2"
+            >
+              <Icon name="eye" size={16} className="text-[#35C6B0]" />
+              <span>My Body Insights</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('companion')}
+              className="px-4 py-3 rounded-2xl bv-btn-secondary text-sm font-semibold flex items-center gap-2"
+            >
+              <Icon name="bot" size={16} className="text-[#A99AEF]" />
+              <span>Ask AI Companion</span>
             </button>
           </div>
         </div>
 
-        {/* Today's 5 Everyday Habit Summaries */}
+        {/* 5 Clean Daily Snapshot Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-          <div className="bv-glass rounded-2xl p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">Water</span>
-              <Icon name="droplets" size={17} className="text-cyan-400" />
+          <button type="button" onClick={() => onNavigate('tracker')} className="bv-card rounded-2xl p-4 text-left hover:border-[#35C6B0] transition-all">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-bold bv-muted">Food</span>
+              <Icon name="utensils" size={16} className="text-[#35C6B0]" />
             </div>
-            <div className="text-2xl font-extrabold text-white">
-              {latestLog.hydration?.waterLiters} <span className="text-xs font-normal text-slate-400">/ {waterTarget} L</span>
+            <div className="text-lg font-extrabold bv-text">
+              {nut && nut.hasLoggedMeals ? `${nut.totalCalories} kcal` : 'Not logged'}
             </div>
-            <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-500"
-                style={{ width: `${waterPct}%` }}
-              />
-            </div>
-            <p className="text-xs text-cyan-300">{waterPct}% of your daily goal</p>
-          </div>
-
-          <div className="bv-glass rounded-2xl p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">Food & Nutrition</span>
-              <Icon name="utensils" size={17} className="text-emerald-400" />
-            </div>
-            <div className="text-2xl font-extrabold text-white">
-              {nut.calories} <span className="text-xs font-normal text-slate-400">kcal est.</span>
-            </div>
-            <p className="text-xs text-emerald-300 font-medium">
-              {nut.protein}g protein • {nut.carbs}g carbs
+            <p className="text-xs bv-muted mt-0.5">
+              {nut && nut.hasLoggedMeals ? `${nut.totalProtein}g P • ${nut.totalCarbs}g C` : 'Tap to add meals'}
             </p>
-            <p className="text-xs text-slate-400">{nut.balanceStatus}</p>
-          </div>
+          </button>
 
-          <div className="bv-glass rounded-2xl p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">Movement</span>
-              <Icon name="flame" size={17} className="text-blue-400" />
+          <button type="button" onClick={() => onNavigate('tracker')} className="bv-card rounded-2xl p-4 text-left hover:border-[#35C6B0] transition-all">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-bold bv-muted">Water</span>
+              <Icon name="droplets" size={16} className="text-[#35C6B0]" />
             </div>
-            <div className="text-2xl font-extrabold text-white">
-              {(latestLog.activity?.steps || 0).toLocaleString()} <span className="text-xs font-normal text-slate-400">steps</span>
+            <div className="text-lg font-extrabold bv-text">
+              {latestLog ? `${latestLog.hydration?.waterLiters} / ${waterTarget} L` : `-- / ${waterTarget} L`}
             </div>
-            <p className="text-xs text-blue-300 font-medium">
-              {latestLog.activity?.exerciseMinutes} min {latestLog.activity?.exerciseType}
+            <p className="text-xs bv-muted mt-0.5">
+              {latestLog && latestLog.hydration?.waterLiters >= waterTarget * 0.85 ? 'On track' : 'Drink steadily'}
             </p>
-            <p className="text-xs text-slate-400">Sitting: {latestLog.activity?.sedentaryHours} hrs</p>
-          </div>
+          </button>
 
-          <div className="bv-glass rounded-2xl p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">Sleep</span>
-              <Icon name="moon" size={17} className="text-violet-400" />
+          <button type="button" onClick={() => onNavigate('tracker')} className="bv-card rounded-2xl p-4 text-left hover:border-[#35C6B0] transition-all">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-bold bv-muted">Sleep Quality</span>
+              <Icon name="moon" size={16} className="text-[#A99AEF]" />
             </div>
-            <div className="text-2xl font-extrabold text-white">
-              {latestLog.sleep?.hours} <span className="text-xs font-normal text-slate-400">hrs</span>
+            <div className="text-lg font-extrabold bv-text">
+              {latestLog ? `${latestLog.sleep?.hours} hrs` : '-- hrs'}
             </div>
-            <p className="text-xs text-violet-300 font-medium">Quality: {latestLog.sleep?.quality}</p>
-            <p className="text-xs text-slate-400">Routine: {latestLog.sleep?.consistency}</p>
-          </div>
+            <p className="text-xs bv-muted mt-0.5">
+              {sleepEst ? sleepEst.label : 'Auto-estimated'}
+            </p>
+          </button>
 
-          <div className="bv-glass rounded-2xl p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400">Stress & Mind</span>
-              <Icon name="brain" size={17} className="text-rose-400" />
+          <button type="button" onClick={() => onNavigate('tracker')} className="bv-card rounded-2xl p-4 text-left hover:border-[#35C6B0] transition-all">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-bold bv-muted">Movement</span>
+              <Icon name="flame" size={16} className="text-[#F2B880]" />
             </div>
-            <div className="text-2xl font-extrabold text-white">
-              {latestLog.mental?.stressLevel}/10 <span className="text-xs font-normal text-slate-400">stress</span>
+            <div className="text-lg font-extrabold bv-text">
+              {latestLog ? `${(latestLog.activity?.steps || 0).toLocaleString()} steps` : '-- steps'}
             </div>
-            <p className="text-xs text-slate-300">Mood: {latestLog.mental?.mood}</p>
-            <p className="text-xs text-slate-400">Screens: {latestLog.mental?.screenTimeHours} hrs</p>
-          </div>
+            <p className="text-xs bv-muted mt-0.5">
+              {latestLog ? `${latestLog.activity?.exerciseMinutes} min exercise` : 'Log movement'}
+            </p>
+          </button>
+
+          <button type="button" onClick={() => onNavigate('tracker')} className="bv-card rounded-2xl p-4 text-left hover:border-[#35C6B0] transition-all">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-xs font-bold bv-muted">Screen Time</span>
+              <Icon name="eye" size={16} className="text-[#A99AEF]" />
+            </div>
+            <div className="text-lg font-extrabold bv-text">
+              {latestLog ? `${latestLog.mental?.screenTimeHours} hrs` : '-- hrs'}
+            </div>
+            <p className="text-xs bv-muted mt-0.5">
+              {latestLog ? `Mood: ${latestLog.mental?.mood}` : 'Log screen time'}
+            </p>
+          </button>
         </div>
 
-        {/* Simple Tips + Optional Detailed Trend */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-6 bv-glass rounded-2xl p-5 space-y-3">
+        {/* Recommendations Preview or Getting Started Card */}
+        {hasLogs ? (
+          <div className="bv-card rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-white">Simple Tips for Today</h2>
-                <p className="text-xs text-slate-400">Based directly on what you logged</p>
+                <h2 className="text-lg font-bold bv-text">Your Lifestyle Check ({latestLog.date})</h2>
+                <p className="text-xs bv-muted">5 core areas based on your latest record</p>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('recommendations')}
-                className="text-xs font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                See all tips →
+              <button type="button" onClick={() => onNavigate('tracker')} className="text-xs font-bold text-[#0F8B79] dark:text-[#35C6B0] hover:underline">
+                Edit Log →
               </button>
             </div>
-
-            <div className="space-y-3">
-              {recs.slice(0, 3).map((rec) => (
-                <div key={rec.id} className="rounded-xl bg-slate-900/75 border border-slate-800 p-3.5 space-y-1">
-                  <div className="text-sm font-bold text-white">{rec.title}</div>
-                  <p className="text-xs text-slate-300">{rec.triggerReason}</p>
-                  <p className="text-xs text-emerald-300 font-medium">Try this: {rec.action}</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {fiveRecs.slice(0, 3).map((rec) => (
+                <div key={rec.id} className="bv-card-soft rounded-2xl p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold bv-text">{rec.category}</span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      rec.tone === 'teal' ? 'bv-badge-teal' : rec.tone === 'lavender' ? 'bv-badge-lavender' : 'bv-badge-peach'
+                    }`}>
+                      {rec.status}
+                    </span>
+                  </div>
+                  <p className="text-xs bv-muted">{rec.suggestion}</p>
                 </div>
               ))}
             </div>
           </div>
-
-          <div className="lg:col-span-6 bv-glass rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h2 className="text-base font-bold text-white">
-                  {showRadar ? '6 Body Systems Overview' : 'This Week’s Habit Trend'}
-                </h2>
-                <p className="text-xs text-slate-400">
-                  {showRadar ? 'Estimated support across your 6 body systems' : 'How your daily balance & sleep changed this week'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRadar(!showRadar)}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-cyan-200"
-              >
-                {showRadar ? 'Show Weekly Line' : 'Explore 6-System Chart'}
-              </button>
-            </div>
-
-            {showRadar ? (
-              <RadarAlignmentChart
-                labels={SYSTEM_ORDER.map((id) => SYSTEMS[id].shortName)}
-                values={SYSTEM_ORDER.map((id) => analysis.systemScores[id])}
-                height={230}
-              />
-            ) : (
-              <LineTrendChart labels={chartLabels} datasets={trendDatasets} height={230} />
-            )}
+        ) : (
+          <div className="bv-card rounded-3xl p-6 text-center space-y-3">
+            <h2 className="text-lg font-bold bv-text">Ready for your first day?</h2>
+            <p className="text-sm bv-muted max-w-md mx-auto">
+              Log what you ate for breakfast or lunch, how much water you drank, and your sleep — it takes less than a minute!
+            </p>
+            <button type="button" onClick={() => onNavigate('tracker')} className="px-6 py-2.5 rounded-xl bv-btn-primary text-sm">
+              Log Today’s Meals & Habits
+            </button>
           </div>
+        )}
+
+        {/* Quick Links to Routine & Future Trends */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <button type="button" onClick={() => onNavigate('future-trends')} className="bv-card rounded-2xl p-5 text-left hover:border-[#35C6B0] flex items-center justify-between">
+            <div>
+              <div className="text-sm font-bold bv-text">Future Health Trends</div>
+              <div className="text-xs bv-muted mt-0.5">See 7, 30 & 90-day projections and test "What If I Continue?"</div>
+            </div>
+            <Icon name="trendingUp" size={20} className="text-[#35C6B0]" />
+          </button>
+          <button type="button" onClick={() => onNavigate('routine')} className="bv-card rounded-2xl p-5 text-left hover:border-[#A99AEF] flex items-center justify-between">
+            <div>
+              <div className="text-sm font-bold bv-text flex items-center gap-2">
+                <span>My Daily Routine</span>
+                <span className="text-[10px] bv-badge-lavender px-2 py-0.5 rounded-full">Optional</span>
+              </div>
+              <div className="text-xs bv-muted mt-0.5">
+                {routineItems.length > 0 ? `${routineDone}/${routineItems.length} routine activities done today` : 'Create an optional daily schedule'}
+              </div>
+            </div>
+            <Icon name="clock" size={20} className="text-[#A99AEF]" />
+          </button>
         </div>
       </div>
     );
   }
 
   /* ========================================================================
-     2. MY BODY — INTERACTIVE 6-SYSTEM BODY VISUALIZATION
+     2. MY BODY INSIGHTS (RENAMED FROM MY DIGITAL BODY)
      ======================================================================== */
-  function DigitalBodyPage({ profile, dailyLogs, onNavigate }) {
+  function DigitalBodyPage({ profile, dailyLogs, theme, onNavigate }) {
+    const { ImpactMapSection, ConnectionsSection } = window.BodyverseInnovationPages;
     const baseLog = dailyLogs[0] || window.BodyverseStorage.createEmptyDailyLog(null, profile);
+
+    const [subTab, setSubTab] = useState('systems');
     const [selectedSystem, setSelectedSystem] = useState('cardiovascular');
     const [simMode, setSimMode] = useState(false);
     const [simOverrides, setSimOverrides] = useState({
@@ -235,7 +231,7 @@ window.BodyverseCorePages = (function () {
       sleepHours: baseLog.sleep?.hours ?? 7.0,
       steps: baseLog.activity?.steps ?? 7000,
       stressLevel: baseLog.mental?.stressLevel ?? 5,
-      sedentaryHours: baseLog.activity?.sedentaryHours ?? 8.0
+      sedentaryHours: baseLog.activity?.sedentaryHours ?? 7.5
     });
 
     useEffect(() => {
@@ -244,7 +240,7 @@ window.BodyverseCorePages = (function () {
         sleepHours: baseLog.sleep?.hours ?? 7.0,
         steps: baseLog.activity?.steps ?? 7000,
         stressLevel: baseLog.mental?.stressLevel ?? 5,
-        sedentaryHours: baseLog.activity?.sedentaryHours ?? 8.0
+        sedentaryHours: baseLog.activity?.sedentaryHours ?? 7.5
       });
     }, [baseLog.date, baseLog.updatedAt]);
 
@@ -253,322 +249,240 @@ window.BodyverseCorePages = (function () {
           ...baseLog,
           hydration: { ...baseLog.hydration, waterLiters: Number(simOverrides.waterLiters) },
           sleep: { ...baseLog.sleep, hours: Number(simOverrides.sleepHours) },
-          activity: {
-            ...baseLog.activity,
-            steps: Number(simOverrides.steps),
-            sedentaryHours: Number(simOverrides.sedentaryHours)
-          },
+          activity: { ...baseLog.activity, steps: Number(simOverrides.steps), sedentaryHours: Number(simOverrides.sedentaryHours) },
           mental: { ...baseLog.mental, stressLevel: Number(simOverrides.stressLevel) }
         }
       : baseLog;
 
-    const analysis = Engine.analyzeBodySystems(effectiveLog, profile, dailyLogs);
+    const analysis = Engine.analyzeBodySystems(effectiveLog, profile);
     const sysMeta = SYSTEMS[selectedSystem];
     const sysInsight = analysis.insights[selectedSystem];
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-              My Body — Explore Your 6 Systems
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Click any part of the body below to understand what it does, how your habits affect it, and which other systems it works with.
+            <h1 className="text-2xl sm:text-3xl font-extrabold bv-text">My Body Insights</h1>
+            <p className="text-xs sm:text-sm bv-muted mt-1">
+              Understand how your everyday meals, water, sleep, and movement affect your body systems.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setSimMode(!simMode)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
-                simMode
-                  ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                  : 'bv-btn-secondary text-slate-200'
-              }`}
-            >
-              <Icon name="sliders" size={15} />
-              <span>{simMode ? 'Hide What-If Sliders' : 'Try What-If Sliders'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('tracker')}
-              className="px-4 py-2 rounded-xl text-xs font-bold bv-btn-primary text-white"
-            >
-              Update Today’s Log
-            </button>
+          <div className="flex flex-wrap gap-1.5 bv-card p-1.5 rounded-2xl">
+            {[
+              { id: 'systems', label: '6 Body Systems' },
+              { id: 'impact', label: 'How Habits Affect You' },
+              { id: 'connections', label: 'System Connections' }
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSubTab(t.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                  subTab === t.id ? 'bg-[#35C6B0] text-[#171B35]' : 'bv-muted hover:bv-text'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Clear distinction notice */}
-        <div className="bv-glass rounded-2xl px-4 py-3 border border-cyan-500/20 flex items-center gap-2.5 text-xs text-slate-300">
-          <Icon name="info" size={16} className="text-cyan-400" />
+        <div className="bv-badge-lavender rounded-2xl px-4 py-3 flex items-start gap-2.5 text-xs">
+          <Icon name="info" size={16} className="mt-0.5" />
           <span>
-            <strong>Important:</strong> Everything shown here is an <strong>estimate based on your daily habits</strong> to help you learn—it is not a medical test or measurement.
+            <strong>Habit-based estimates:</strong> Insights below are educational estimates from your logged lifestyle habits — not medical test results.
           </span>
         </div>
 
-        {simMode && (
-          <div className="bv-glass-bright rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-cyan-300">
-                Test How Changes Affect Your Body (Move any slider)
-              </span>
-              <button type="button" onClick={() => setSimMode(false)} className="text-xs text-slate-400 hover:text-white">
-                Reset to Saved Day
+        {subTab === 'systems' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setSimMode(!simMode)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border flex items-center gap-2 ${
+                  simMode ? 'bv-btn-primary' : 'bv-btn-secondary'
+                }`}
+              >
+                <Icon name="sliders" size={14} />
+                <span>{simMode ? 'Testing "What-If" Changes (Reset)' : 'Test "What-If" Habit Changes'}</span>
+              </button>
+              <button type="button" onClick={() => onNavigate('tracker')} className="text-xs font-bold text-[#0F8B79] dark:text-[#35C6B0] hover:underline">
+                Update Today’s Log →
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-xs">
-              <div>
-                <div className="flex justify-between text-slate-300 mb-1">
-                  <span>Water</span><span className="font-bold text-cyan-300">{simOverrides.waterLiters} L</span>
-                </div>
-                <input type="range" min="0.5" max="4.0" step="0.1" value={simOverrides.waterLiters}
-                  onChange={(e) => setSimOverrides({ ...simOverrides, waterLiters: Number(e.target.value) })}
-                  className="w-full bv-slider" />
+
+            {simMode && (
+              <div className="bv-card-accent rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-xs">
+                {[
+                  { label: 'Water', val: `${simOverrides.waterLiters} L`, min: 0.5, max: 4, step: 0.1, key: 'waterLiters' },
+                  { label: 'Sleep', val: `${simOverrides.sleepHours} hrs`, min: 4, max: 9.5, step: 0.5, key: 'sleepHours' },
+                  { label: 'Steps', val: simOverrides.steps.toLocaleString(), min: 1500, max: 14000, step: 500, key: 'steps' },
+                  { label: 'Sitting', val: `${simOverrides.sedentaryHours} hrs`, min: 2, max: 13, step: 0.5, key: 'sedentaryHours' },
+                  { label: 'Stress', val: `${simOverrides.stressLevel}/10`, min: 1, max: 10, step: 1, key: 'stressLevel' }
+                ].map((sl) => (
+                  <div key={sl.key}>
+                    <div className="flex justify-between mb-1 font-semibold">
+                      <span>{sl.label}</span>
+                      <span className="text-[#35C6B0]">{sl.val}</span>
+                    </div>
+                    <input
+                      type="range" min={sl.min} max={sl.max} step={sl.step}
+                      value={simOverrides[sl.key]}
+                      onChange={(e) => setSimOverrides({ ...simOverrides, [sl.key]: Number(e.target.value) })}
+                      className="w-full bv-slider"
+                    />
+                  </div>
+                ))}
               </div>
-              <div>
-                <div className="flex justify-between text-slate-300 mb-1">
-                  <span>Sleep</span><span className="font-bold text-violet-300">{simOverrides.sleepHours} hrs</span>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-5 bv-card rounded-3xl p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase bv-muted">
+                      {simMode ? 'What-If Preview' : dailyLogs.length > 0 ? `Based on ${effectiveLog.date}` : 'Preview'}
+                    </span>
+                    <h2 className="text-base font-bold bv-text">Tap any system</h2>
+                  </div>
+                  <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${sysInsight.state.badgeClass}`}>
+                    {sysInsight.state.shortLabel}
+                  </span>
                 </div>
-                <input type="range" min="4.0" max="9.5" step="0.5" value={simOverrides.sleepHours}
-                  onChange={(e) => setSimOverrides({ ...simOverrides, sleepHours: Number(e.target.value) })}
-                  className="w-full bv-slider" />
+                <AnatomyTwinSVG
+                  selectedSystem={selectedSystem}
+                  highlightedSystems={[selectedSystem, ...sysMeta.connectedSystems.map((c) => c.id)]}
+                  systemScores={analysis.systemScores}
+                  onSelectSystem={setSelectedSystem}
+                  showStatusDots={true}
+                  theme={theme}
+                />
               </div>
-              <div>
-                <div className="flex justify-between text-slate-300 mb-1">
-                  <span>Steps</span><span className="font-bold text-blue-300">{simOverrides.steps.toLocaleString()}</span>
+
+              <div className="lg:col-span-7 space-y-4">
+                <div className="bv-card rounded-3xl p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: sysMeta.accentHex }} />
+                        <h2 className="text-xl sm:text-2xl font-extrabold bv-text">{sysMeta.name}</h2>
+                      </div>
+                      <p className="text-xs sm:text-sm font-semibold text-[#0F8B79] dark:text-[#35C6B0] mt-0.5">{sysMeta.tagline}</p>
+                    </div>
+                    <span className={`text-xs font-bold px-3 py-1 rounded-full ${sysInsight.state.badgeClass}`}>
+                      {sysInsight.state.label}
+                    </span>
+                  </div>
+
+                  <div className="bv-card-soft rounded-2xl p-4">
+                    <h3 className="text-xs font-bold uppercase bv-muted mb-1">What It Does</h3>
+                    <p className="text-sm bv-text leading-relaxed">{sysMeta.basicFunction}</p>
+                  </div>
+
+                  <div className="bv-badge-teal rounded-2xl p-4 space-y-1.5">
+                    <h3 className="text-xs font-bold uppercase">Based on Your Habits</h3>
+                    <p className="text-sm font-semibold">{sysInsight.userInsight}</p>
+                    <ul className="space-y-1 text-xs">
+                      {sysInsight.possibleResponses.map((resp, idx) => (
+                        <li key={idx}>• {resp}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bv-card-soft rounded-2xl p-4">
+                      <h3 className="text-xs font-bold uppercase bv-muted mb-2">Daily Habits That Affect It</h3>
+                      <ul className="space-y-1.5 text-xs bv-muted">
+                        {sysMeta.influencingFactors.map((f, i) => <li key={i}>• {f}</li>)}
+                      </ul>
+                    </div>
+                    <div className="bv-badge-teal rounded-2xl p-4">
+                      <h3 className="text-xs font-bold uppercase mb-2">Simple Tips</h3>
+                      <ul className="space-y-1.5 text-xs">
+                        {sysInsight.recommendations.map((rec, i) => (
+                          <li key={i} className="flex items-start gap-1.5">
+                            <Icon name="checkCircle" size={14} className="mt-0.5" />
+                            <span>{rec}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
                 </div>
-                <input type="range" min="1500" max="14000" step="500" value={simOverrides.steps}
-                  onChange={(e) => setSimOverrides({ ...simOverrides, steps: Number(e.target.value) })}
-                  className="w-full bv-slider" />
-              </div>
-              <div>
-                <div className="flex justify-between text-slate-300 mb-1">
-                  <span>Sitting</span><span className="font-bold text-amber-300">{simOverrides.sedentaryHours} hrs</span>
+
+                <div className="bv-card rounded-3xl p-5">
+                  <h3 className="text-sm font-bold bv-text mb-3">Connected Body Systems</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {sysMeta.connectedSystems.map((conn) => {
+                      const target = SYSTEMS[conn.id];
+                      return (
+                        <button
+                          key={conn.id}
+                          type="button"
+                          onClick={() => setSelectedSystem(conn.id)}
+                          className="text-left bv-card-soft rounded-xl p-3 hover:border-[#35C6B0] transition-all"
+                        >
+                          <div className="text-xs font-bold bv-text flex items-center gap-1.5 mb-1">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: target.accentHex }} />
+                            {target.name}
+                          </div>
+                          <p className="text-[11px] bv-muted leading-relaxed">{conn.reason}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <input type="range" min="2" max="13" step="0.5" value={simOverrides.sedentaryHours}
-                  onChange={(e) => setSimOverrides({ ...simOverrides, sedentaryHours: Number(e.target.value) })}
-                  className="w-full bv-slider" />
-              </div>
-              <div>
-                <div className="flex justify-between text-slate-300 mb-1">
-                  <span>Stress</span><span className="font-bold text-rose-300">{simOverrides.stressLevel}/10</span>
-                </div>
-                <input type="range" min="1" max="10" step="1" value={simOverrides.stressLevel}
-                  onChange={(e) => setSimOverrides({ ...simOverrides, stressLevel: Number(e.target.value) })}
-                  className="w-full bv-slider" />
               </div>
             </div>
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Interactive Body Visualization */}
-          <div className="lg:col-span-5 bv-glass-bright rounded-3xl p-5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-slate-400">
-                {simMode ? 'What-If Preview' : `Synced to ${effectiveLog.date}`}
-              </span>
-              <span className={`text-xs px-2.5 py-1 rounded-full border font-semibold ${sysInsight.state.badgeClass}`}>
-                {sysInsight.state.label}
-              </span>
-            </div>
-
-            <AnatomyTwinSVG
-              selectedSystem={selectedSystem}
-              highlightedSystems={[selectedSystem, ...sysMeta.connectedSystems.map((c) => c.id)]}
-              systemScores={analysis.systemScores}
-              onSelectSystem={setSelectedSystem}
-            />
-          </div>
-
-          {/* Clear Everyday System Explanation */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="bv-glass rounded-3xl p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: sysMeta.accentHex }} />
-                    <h2 className="text-xl sm:text-2xl font-extrabold text-white">{sysMeta.name}</h2>
-                  </div>
-                  <p className="text-sm text-cyan-300 font-medium mt-0.5">{sysMeta.friendlyLabel}</p>
-                </div>
-                <div className="text-right">
-                  <div className="text-xl font-extrabold text-white">{sysInsight.score}/100</div>
-                  <div className="text-[11px] text-slate-400">Estimated Habit Support</div>
-                </div>
-              </div>
-
-              <div className="rounded-2xl bg-slate-900/75 border border-slate-800 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  What It Does
-                </h3>
-                <p className="text-sm text-slate-200 leading-relaxed">{sysMeta.basicFunction}</p>
-              </div>
-
-              <div className="rounded-2xl bg-cyan-500/10 border border-cyan-400/25 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300 mb-1">
-                  Your Personal Insight Today
-                </h3>
-                <p className="text-sm text-white leading-relaxed">{sysInsight.userInsight}</p>
-              </div>
-
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  How Your Daily Habits Affect It
-                </h3>
-                <ul className="space-y-2">
-                  {sysInsight.possibleResponses.map((resp, idx) => (
-                    <li key={idx} className="text-sm text-slate-200 flex items-start gap-2.5 bg-slate-900/55 rounded-xl p-3 border border-slate-800/80">
-                      <Icon name="activity" size={15} className="text-cyan-400 mt-1" />
-                      <span>{resp}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300 mb-2">
-                  Simple Things You Can Do Today
-                </h3>
-                <ul className="space-y-1.5 text-sm text-emerald-100">
-                  {sysInsight.recommendations.map((rec, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <Icon name="checkCircle" size={15} className="text-emerald-400 mt-0.5" />
-                      <span>{rec}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            {/* Connected Systems */}
-            <div className="bv-glass rounded-3xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-white">Connected Body Systems (Click to Explore)</h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('connections')}
-                  className="text-xs text-cyan-300 hover:text-cyan-200 font-semibold"
-                >
-                  See full map →
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {sysMeta.connectedSystems.map((conn) => {
-                  const target = SYSTEMS[conn.id];
-                  return (
-                    <button
-                      key={conn.id}
-                      type="button"
-                      onClick={() => setSelectedSystem(conn.id)}
-                      className="text-left rounded-xl bg-slate-900/75 border border-slate-800 hover:border-cyan-400/50 p-3 transition-all"
-                    >
-                      <div className="text-xs font-bold text-white flex items-center gap-1.5 mb-1">
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: target.accentHex }} />
-                        <span>{target.name} ({target.friendlyLabel})</span>
-                      </div>
-                      <p className="text-xs text-slate-400 leading-relaxed">{conn.reason}</p>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[11px] text-slate-500">{sysMeta.educationalNote}</p>
-            </div>
-          </div>
-        </div>
+        {subTab === 'impact' && <ImpactMapSection profile={profile} dailyLogs={dailyLogs} theme={theme} />}
+        {subTab === 'connections' && <ConnectionsSection profile={profile} dailyLogs={dailyLogs} />}
       </div>
     );
   }
 
   /* ========================================================================
-     3. DAILY LOG — SMART INDIAN & EVERYDAY FOOD NUTRITION CALCULATOR
+     3. DAILY LOG PAGE (GUIDED: MEALS -> HABITS -> 5-CATEGORY RECOMMENDATIONS)
      ======================================================================== */
-  function TrackerPage({ profile, dailyLogs, onSaveLog, onNavigate }) {
+  function TrackerPage({ profile, dailyLogs, initialDate, onSaveLog, onNotify, onNavigate }) {
     const todayStr = window.BodyverseData.daysAgoISO(0);
-    const [selectedDate, setSelectedDate] = useState(dailyLogs[0]?.date || todayStr);
+    const [selectedDate, setSelectedDate] = useState(initialDate || todayStr);
+    const [logStage, setLogStage] = useState('meals'); // 'meals' | 'habits' | 'recommendations'
 
     const buildFormForDate = (dateStr) => {
       const found = dailyLogs.find((l) => l.date === dateStr);
-      if (found) return JSON.parse(JSON.stringify(found));
-      return window.BodyverseStorage.createEmptyDailyLog(dateStr, profile);
+      return found ? JSON.parse(JSON.stringify(found)) : window.BodyverseStorage.createEmptyDailyLog(dateStr, profile);
     };
 
     const [form, setForm] = useState(() => buildFormForDate(selectedDate));
-    const [mealInput, setMealInput] = useState({
-      mealType: 'Breakfast',
-      foodId: 'idli',
-      customName: '',
-      quantity: 2,
-      cookingMethod: 'standard'
-    });
-    const [foodSearch, setFoodSearch] = useState('');
+
+    useEffect(() => {
+      if (initialDate) setSelectedDate(initialDate);
+    }, [initialDate]);
 
     useEffect(() => {
       setForm(buildFormForDate(selectedDate));
     }, [selectedDate]);
 
-    const preview = Engine.analyzeBodySystems(form, profile, dailyLogs);
-    const nut = preview.nutrition;
+    const autoSleepEst = Engine.estimateSleepQuality(form.sleep?.hours, form.sleep?.consistency, form.mental?.screenTimeHours);
     const waterTarget = form.hydration?.targetLiters || profile?.waterTargetLiters || 2.5;
     const waterPct = Math.min(100, Math.round(((form.hydration?.waterLiters || 0) / Math.max(0.5, waterTarget)) * 100));
+    const fiveRecs = Engine.generateFiveCategoryRecommendations(form, profile);
 
-    const filteredFoods = FoodDB.FOODS.filter((f) =>
-      f.name.toLowerCase().includes(foodSearch.trim().toLowerCase()) ||
-      f.category.toLowerCase().includes(foodSearch.trim().toLowerCase())
-    );
-
-    const handleAddFoodItem = () => {
-      if (mealInput.foodId === 'custom' && !mealInput.customName.trim()) return;
-      const currentMeals = Array.isArray(form.nutrition?.meals) ? form.nutrition.meals : [];
-      const newItem = {
-        id: `meal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        mealType: mealInput.mealType,
-        foodId: mealInput.foodId,
-        customName: mealInput.foodId === 'custom' ? mealInput.customName.trim() : '',
-        quantity: Math.max(0.25, Number(mealInput.quantity || 1)),
-        cookingMethod: mealInput.cookingMethod
-      };
-      setForm({
-        ...form,
-        nutrition: {
-          ...form.nutrition,
-          meals: [...currentMeals, newItem]
-        }
-      });
-      if (mealInput.foodId === 'custom') {
-        setMealInput({ ...mealInput, customName: '' });
-      }
+    const handleMealsChange = (nextMeals) => {
+      const updated = { ...form, meals: nextMeals };
+      setForm(updated);
+      onSaveLog(updated); // Auto-persist meals immediately per date without overwriting other dates
     };
 
-    const handleAddPresetMeal = (preset) => {
-      const currentMeals = Array.isArray(form.nutrition?.meals) ? form.nutrition.meals : [];
-      const added = preset.items.map((it, idx) => ({
-        id: `preset-${Date.now()}-${idx}`,
-        mealType: preset.mealType,
-        foodId: it.foodId,
-        quantity: it.quantity,
-        cookingMethod: it.cookingMethod
-      }));
-      setForm({
-        ...form,
-        nutrition: {
-          ...form.nutrition,
-          meals: [...currentMeals, ...added]
-        }
-      });
-    };
-
-    const handleRemoveFoodItem = (itemId) => {
-      const currentMeals = Array.isArray(form.nutrition?.meals) ? form.nutrition.meals : [];
-      setForm({
-        ...form,
-        nutrition: {
-          ...form.nutrition,
-          meals: currentMeals.filter((m) => m.id !== itemId)
-        }
-      });
+    const handleSaveHabitsAndProceed = (e) => {
+      e.preventDefault();
+      onSaveLog(form);
+      setLogStage('recommendations');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const addWater = (delta) => {
@@ -576,374 +490,231 @@ window.BodyverseCorePages = (function () {
       setForm({ ...form, hydration: { ...form.hydration, waterLiters: nextVal } });
     };
 
-    const handleSubmit = (e) => {
-      e.preventDefault();
-      onSaveLog(form);
-    };
-
-    const selectedFoodMeta = FoodDB.findFoodById(mealInput.foodId);
-
     return (
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Daily Log</h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Just tell us what you ate and how your day went — BODYVERSE calculates nutrition and body effects for you.
+            <h1 className="text-2xl sm:text-3xl font-extrabold bv-text">Daily Log</h1>
+            <p className="text-xs sm:text-sm bv-muted mt-1">
+              Each date is saved separately so your past records stay safe.
             </p>
           </div>
-          <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-700 rounded-xl px-3 py-2 w-fit">
-            <Icon name="calendar" size={16} className="text-cyan-400" />
+
+          <div className="flex items-center gap-2 bv-card rounded-xl px-3 py-2">
+            <Icon name="calendar" size={16} className="text-[#35C6B0]" />
             <input
               type="date"
               value={selectedDate}
               max={todayStr}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-xs sm:text-sm text-white focus:outline-none"
+              className="bg-transparent text-xs sm:text-sm bv-text focus:outline-none"
             />
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-8 space-y-5">
-            {/* 1. SMART NUTRITION ANALYSIS (NO MANUAL MACROS!) */}
-            <div className="bv-glass-bright rounded-3xl p-5 space-y-4">
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <Icon name="utensils" size={18} className="text-emerald-400" />
-                  <span>What Did You Eat Today? (Smart Food Analyzer)</span>
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Pick your meal, food item, and portion size — Calories, Protein, Carbs, Fats, and meal balance are calculated automatically.
-                </p>
-              </div>
+        {/* Clear 3-Stage Flow Indicator */}
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { id: 'meals', label: '1. Food & Nutrition' },
+            { id: 'habits', label: '2. Water, Sleep, Movement & Screens' },
+            { id: 'recommendations', label: '3. Daily Recommendations' }
+          ].map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setLogStage(st.id)}
+              className={`p-2.5 rounded-xl text-xs font-bold border transition-all ${
+                logStage === st.id ? 'bg-[#35C6B0] text-[#171B35] border-[#35C6B0]' : 'bv-btn-secondary'
+              }`}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
 
-              {/* Automatic Nutrition Readout */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Calories (est.)</div>
-                  <div className="text-xl font-extrabold text-white">{nut.calories} <span className="text-xs font-normal text-slate-400">kcal</span></div>
-                </div>
-                <div className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Protein</div>
-                  <div className="text-xl font-extrabold text-emerald-300">{nut.protein} g</div>
-                </div>
-                <div className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Carbohydrates</div>
-                  <div className="text-xl font-extrabold text-cyan-300">{nut.carbs} g</div>
-                </div>
-                <div className="rounded-2xl bg-slate-950/75 border border-slate-800 p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Fats & Fiber</div>
-                  <div className="text-sm font-bold text-slate-200 mt-1">{nut.fats}g fat • {nut.fiber}g fiber</div>
-                </div>
-              </div>
+        {/* STAGE 1: SMART NUTRITION */}
+        {logStage === 'meals' && (
+          <SmartNutritionCard
+            meals={form.meals || []}
+            profile={profile}
+            onChangeMeals={handleMealsChange}
+            onSaveAndProceedToHabits={() => {
+              onSaveLog(form);
+              setLogStage('habits');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onNotify={onNotify}
+          />
+        )}
 
-              <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-3.5 py-2.5 text-xs text-emerald-100">
-                <strong>Meal Summary ({nut.balanceStatus}):</strong> {nut.nutritionSummary}
-              </div>
-
-              {/* Food Adder Form */}
-              <div className="rounded-2xl bg-slate-900/75 border border-slate-800 p-4 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        {/* STAGE 2: WATER, SLEEP (AUTO QUALITY), MOVEMENT, SCREENS */}
+        {logStage === 'habits' && (
+          <form onSubmit={handleSaveHabitsAndProceed} className="space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* WATER */}
+              <div className="bv-card rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold bv-text flex items-center gap-2">
+                    <Icon name="droplets" size={18} className="text-[#35C6B0]" />
+                    <span>Water Intake</span>
+                  </h2>
+                  <span className="text-xs font-bold bv-badge-teal px-2.5 py-0.5 rounded-full">{waterPct}%</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block text-slate-300 font-semibold mb-1">1. Meal Type</label>
-                    <select
-                      value={mealInput.mealType}
-                      onChange={(e) => setMealInput({ ...mealInput, mealType: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                    >
-                      <option value="Breakfast">Breakfast</option>
-                      <option value="Lunch">Lunch</option>
-                      <option value="Snacks">Snacks</option>
-                      <option value="Dinner">Dinner</option>
-                    </select>
-                  </div>
-
-                  <div className="lg:col-span-2">
-                    <label className="block text-slate-300 font-semibold mb-1">2. Choose Food Item (or search)</label>
-                    <div className="space-y-1.5">
-                      <input
-                        type="text"
-                        value={foodSearch}
-                        onChange={(e) => setFoodSearch(e.target.value)}
-                        placeholder="Search: idli, dosa, chapati, dal, paneer, egg..."
-                        className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
-                      />
-                      <select
-                        value={mealInput.foodId}
-                        onChange={(e) => setMealInput({ ...mealInput, foodId: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                      >
-                        {filteredFoods.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name} (per {f.unit} • ~{f.calories} kcal)
-                          </option>
-                        ))}
-                        <option value="custom">+ Other / Custom food I ate</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-300 font-semibold mb-1">
-                      3. Quantity {selectedFoodMeta ? `(${selectedFoodMeta.unit}s)` : ''}
-                    </label>
+                    <label className="block bv-muted font-semibold mb-1">Water Today (L)</label>
                     <input
-                      type="number"
-                      step="any"
-                      min="0.25"
-                      max="15"
-                      value={mealInput.quantity}
-                      onChange={(e) => setMealInput({ ...mealInput, quantity: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                      type="number" step="any" min="0" max="8"
+                      value={form.hydration.waterLiters}
+                      onChange={(e) => setForm({ ...form, hydration: { ...form.hydration, waterLiters: Number(e.target.value) } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block bv-muted font-semibold mb-1">Daily Target (L)</label>
+                    <input
+                      type="number" step="any" min="1" max="6"
+                      value={form.hydration.targetLiters}
+                      onChange={(e) => setForm({ ...form, hydration: { ...form.hydration, targetLiters: Number(e.target.value) } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
                     />
                   </div>
                 </div>
-
-                {mealInput.foodId === 'custom' && (
-                  <div className="text-xs">
-                    <label className="block text-slate-300 font-semibold mb-1">Type what you ate</label>
-                    <input
-                      type="text"
-                      value={mealInput.customName}
-                      onChange={(e) => setMealInput({ ...mealInput, customName: e.target.value })}
-                      placeholder="e.g., Moong dal chilla or Vegetable sandwich"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                    />
-                  </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 text-xs">
-                  <div className="flex-1">
-                    <label className="block text-slate-300 font-semibold mb-1">Cooking Style (Optional)</label>
-                    <select
-                      value={mealInput.cookingMethod}
-                      onChange={(e) => setMealInput({ ...mealInput, cookingMethod: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white"
-                    >
-                      {FoodDB.COOKING_METHODS.map((m) => (
-                        <option key={m.id} value={m.id}>{m.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddFoodItem}
-                    className="px-5 py-2.5 rounded-xl bv-btn-primary text-white font-bold flex items-center justify-center gap-1.5"
-                  >
-                    <Icon name="plus" size={15} />
-                    <span>Add Food to {mealInput.mealType}</span>
-                  </button>
-                </div>
-
-                {/* One-Tap Indian Meal Presets */}
-                <div className="pt-2 border-t border-slate-800">
-                  <div className="text-[11px] text-slate-400 mb-1.5 font-semibold">Quick Add Common Meals:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {FoodDB.QUICK_MEAL_PRESETS.map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => handleAddPresetMeal(preset)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 hover:border-cyan-400 text-[11px] text-cyan-200 transition-colors"
-                      >
-                        + {preset.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { delta: 0.25, label: '+ 1 Glass (250ml)' },
+                    { delta: 0.5, label: '+ 1 Bottle (500ml)' },
+                    { delta: -0.25, label: '- 1 Glass' }
+                  ].map((b) => (
+                    <button key={b.label} type="button" onClick={() => addWater(b.delta)} className="px-2.5 py-1 rounded-lg bv-btn-secondary text-xs font-semibold">
+                      {b.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {/* Logged Meals List Grouped by Meal Type */}
-              {nut.items.length > 0 && (
-                <div className="space-y-2.5">
-                  <div className="text-xs font-bold text-slate-300">Foods Logged Today ({nut.items.length} items)</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {nut.items.map((item) => (
-                      <div
-                        key={item.id}
-                        className="rounded-xl bg-slate-900/80 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div>
-                          <div className="font-bold text-white">
-                            {item.quantity} × {item.displayName}
-                          </div>
-                          <div className="text-[11px] text-slate-400">
-                            {item.mealType} • {item.calories} kcal • {item.protein}g P • {item.carbs}g C
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFoodItem(item.id)}
-                          className="p-1.5 text-slate-500 hover:text-rose-400"
-                          title="Remove food"
-                        >
-                          <Icon name="trash2" size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 2. WATER */}
-            <div className="bv-glass rounded-2xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Icon name="droplets" size={18} className="text-cyan-400" />
-                  <span>Water You Drank Today</span>
+              {/* SLEEP (NO MANUAL SLEEP QUALITY INPUT — AUTOMATICALLY ESTIMATED!) */}
+              <div className="bv-card rounded-2xl p-5 space-y-3">
+                <h2 className="text-base font-bold bv-text flex items-center gap-2">
+                  <Icon name="moon" size={18} className="text-[#A99AEF]" />
+                  <span>Sleep</span>
                 </h2>
-                <span className="text-xs font-semibold text-cyan-300">{waterPct}% of goal</span>
-              </div>
-              <p className="text-xs text-slate-400">
-                1 regular glass is about 0.25 L. Staying hydrated helps digestion, energy, and blood flow.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Water (Litres)</label>
-                  <input
-                    type="number" step="any" min="0" max="8"
-                    value={form.hydration.waterLiters}
-                    onChange={(e) => setForm({ ...form, hydration: { ...form.hydration, waterLiters: Number(e.target.value) } })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Your Daily Water Goal (Litres)</label>
-                  <input
-                    type="number" step="any" min="1" max="6"
-                    value={form.hydration.targetLiters}
-                    onChange={(e) => setForm({ ...form, hydration: { ...form.hydration, targetLiters: Number(e.target.value) } })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {[0.25, 0.5, -0.25].map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => addWater(d)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-cyan-400 text-xs font-semibold text-cyan-200"
-                  >
-                    {d > 0 ? `+${d} L (1 glass)` : `${d} L`}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 3. MOVEMENT & SITTING */}
-            <div className="bv-glass rounded-2xl p-5 space-y-3">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <Icon name="flame" size={18} className="text-blue-400" />
-                <span>Movement & Sitting Time</span>
-              </h2>
-              <p className="text-xs text-slate-400">
-                Both exercise and how long you sit affect your heart, lungs, muscles, and joints.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Daily Steps (approx.)</label>
-                  <input
-                    type="number" step="1" min="0" max="40000"
-                    value={form.activity.steps}
-                    onChange={(e) => setForm({ ...form, activity: { ...form.activity, steps: Number(e.target.value) } })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Exercise Time (minutes)</label>
-                  <input
-                    type="number" step="1" min="0" max="300"
-                    value={form.activity.exerciseMinutes}
-                    onChange={(e) => setForm({ ...form, activity: { ...form.activity, exerciseMinutes: Number(e.target.value) } })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Type of Activity</label>
-                  <select
-                    value={form.activity.exerciseType}
-                    onChange={(e) => setForm({ ...form, activity: { ...form.activity, exerciseType: e.target.value } })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                  >
-                    <option value="None">None / Rest Day</option>
-                    <option value="Brisk Walk">Brisk Walk</option>
-                    <option value="Running">Running</option>
-                    <option value="Strength Training">Strength / Gym</option>
-                    <option value="Cycling">Cycling</option>
-                    <option value="Yoga">Yoga / Stretching</option>
-                    <option value="Sports">Sports / Badminton / Cricket</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Total Hours Spent Sitting</label>
-                  <input
-                    type="number" step="any" min="0" max="18"
-                    value={form.activity.sedentaryHours}
-                    onChange={(e) => setForm({ ...form, activity: { ...form.activity, sedentaryHours: Number(e.target.value) } })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 4. SLEEP & 5. STRESS */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="bv-glass rounded-2xl p-5 space-y-3">
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Icon name="moon" size={18} className="text-violet-400" />
-                  <span>Last Night’s Sleep</span>
-                </h2>
-                <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="block text-slate-300 font-semibold mb-1">Hours Slept</label>
+                    <label className="block bv-muted font-semibold mb-1">Hours Slept</label>
                     <input
                       type="number" step="any" min="1" max="14"
                       value={form.sleep.hours}
                       onChange={(e) => setForm({ ...form, sleep: { ...form.sleep, hours: Number(e.target.value) } })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-300 font-semibold mb-1">How Restful Was It?</label>
-                    <select
-                      value={form.sleep.quality}
-                      onChange={(e) => setForm({ ...form, sleep: { ...form.sleep, quality: e.target.value } })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                    >
-                      <option value="Excellent">Very Refreshing</option>
-                      <option value="Good">Good</option>
-                      <option value="Fair">Okay / Light</option>
-                      <option value="Poor">Tired / Interrupted</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-slate-300 font-semibold mb-1">Bedtime Routine</label>
+                    <label className="block bv-muted font-semibold mb-1">Bedtime Consistency</label>
                     <select
                       value={form.sleep.consistency}
                       onChange={(e) => setForm({ ...form, sleep: { ...form.sleep, consistency: e.target.value } })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
                     >
-                      <option value="Consistent">Steady bedtime</option>
-                      <option value="Moderate">Mostly steady</option>
-                      <option value="Irregular">Late or changing</option>
+                      <option value="Consistent">Regular bedtime</option>
+                      <option value="Moderate">Slightly varied</option>
+                      <option value="Irregular">Very irregular</option>
                     </select>
+                  </div>
+                </div>
+                <div className="bv-badge-lavender rounded-xl p-2.5 text-xs">
+                  <strong>Auto-Estimated Sleep Quality:</strong> {autoSleepEst.label} — {autoSleepEst.explanation}
+                </div>
+              </div>
+
+              {/* BODY MOVEMENT */}
+              <div className="bv-card rounded-2xl p-5 space-y-3">
+                <h2 className="text-base font-bold bv-text flex items-center gap-2">
+                  <Icon name="flame" size={18} className="text-[#F2B880]" />
+                  <span>Body Movement & Sitting</span>
+                </h2>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block bv-muted font-semibold mb-1">Daily Steps</label>
+                    <input
+                      type="number" step="100" min="0" max="40000"
+                      value={form.activity.steps}
+                      onChange={(e) => setForm({ ...form, activity: { ...form.activity, steps: Number(e.target.value) } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block bv-muted font-semibold mb-1">Exercise Duration (min)</label>
+                    <input
+                      type="number" min="0" max="300"
+                      value={form.activity.exerciseMinutes}
+                      onChange={(e) => setForm({ ...form, activity: { ...form.activity, exerciseMinutes: Number(e.target.value) } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block bv-muted font-semibold mb-1">Exercise Type</label>
+                    <select
+                      value={form.activity.exerciseType}
+                      onChange={(e) => setForm({ ...form, activity: { ...form.activity, exerciseType: e.target.value } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
+                    >
+                      <option value="None">None / Rest</option>
+                      <option value="Brisk Walk">Brisk Walk</option>
+                      <option value="Running">Running</option>
+                      <option value="Strength Training">Strength Training</option>
+                      <option value="Cycling">Cycling</option>
+                      <option value="Yoga">Yoga</option>
+                      <option value="Sports">Sports</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block bv-muted font-semibold mb-1">Sitting Hours</label>
+                    <input
+                      type="number" step="any" min="0" max="18"
+                      value={form.activity.sedentaryHours}
+                      onChange={(e) => setForm({ ...form, activity: { ...form.activity, sedentaryHours: Number(e.target.value) } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
+                    />
                   </div>
                 </div>
               </div>
 
-              <div className="bv-glass rounded-2xl p-5 space-y-3">
-                <h2 className="text-base font-bold text-white flex items-center gap-2">
-                  <Icon name="brain" size={18} className="text-rose-400" />
-                  <span>Stress, Mood & Screens</span>
+              {/* SCREEN TIME & MOOD */}
+              <div className="bv-card rounded-2xl p-5 space-y-3">
+                <h2 className="text-base font-bold bv-text flex items-center gap-2">
+                  <Icon name="smile" size={18} className="text-[#35C6B0]" />
+                  <span>Screen Time, Mood & Notes</span>
                 </h2>
-                <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <div className="flex justify-between text-slate-300 font-semibold mb-1">
-                      <span>Stress Today (1 Calm – 10 High)</span>
-                      <span className="text-rose-300 font-bold">{form.mental.stressLevel}/10</span>
+                    <label className="block bv-muted font-semibold mb-1">Screen Time (hours)</label>
+                    <input
+                      type="number" step="any" min="0" max="18"
+                      value={form.mental.screenTimeHours}
+                      onChange={(e) => setForm({ ...form, mental: { ...form.mental, screenTimeHours: Number(e.target.value) } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block bv-muted font-semibold mb-1">Mood</label>
+                    <select
+                      value={form.mental.mood}
+                      onChange={(e) => setForm({ ...form, mental: { ...form.mental, mood: e.target.value } })}
+                      className="w-full px-3 py-2 rounded-xl bv-input text-sm"
+                    >
+                      <option value="Energized">Energized</option>
+                      <option value="Focused">Focused</option>
+                      <option value="Calm">Calm</option>
+                      <option value="Okay">Okay</option>
+                      <option value="Tired">Tired</option>
+                      <option value="Stressed">Stressed</option>
+                    </select>
+                  </div>
+                  <div className="col-span-2">
+                    <div className="flex justify-between bv-muted font-semibold mb-1">
+                      <span>Stress Level (1 calm – 10 high)</span>
+                      <span className="bv-text font-bold">{form.mental.stressLevel}/10</span>
                     </div>
                     <input
                       type="range" min="1" max="10"
@@ -952,88 +723,81 @@ window.BodyverseCorePages = (function () {
                       className="w-full bv-slider"
                     />
                   </div>
-                  <div>
-                    <label className="block text-slate-300 font-semibold mb-1">Overall Mood</label>
-                    <select
-                      value={form.mental.mood}
-                      onChange={(e) => setForm({ ...form, mental: { ...form.mental, mood: e.target.value } })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                    >
-                      <option value="Energized">Energized</option>
-                      <option value="Focused">Focused</option>
-                      <option value="Calm">Calm</option>
-                      <option value="Neutral">Normal / Neutral</option>
-                      <option value="Tired">Tired</option>
-                      <option value="Stressed">Stressed</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-slate-300 font-semibold mb-1">Phone / Laptop Screen Hours</label>
-                    <input
-                      type="number" step="any" min="0" max="18"
-                      value={form.mental.screenTimeHours}
-                      onChange={(e) => setForm({ ...form, mental: { ...form.mental, screenTimeHours: Number(e.target.value) } })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm"
-                    />
-                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <button
-                type="submit"
-                className="px-7 py-3.5 rounded-2xl bv-btn-primary text-white font-bold text-sm flex items-center gap-2"
+                type="button"
+                onClick={() => setLogStage('meals')}
+                className="px-4 py-2.5 rounded-xl bv-btn-secondary text-xs font-semibold flex items-center gap-1.5"
               >
-                <Icon name="checkCircle" size={18} />
-                <span>Save My Day ({selectedDate})</span>
+                <Icon name="arrowLeft" size={14} />
+                <span>Back to Meals</span>
+              </button>
+              <button type="submit" className="px-6 py-3 rounded-xl bv-btn-primary text-sm flex items-center gap-2">
+                <span>Save Day & See Recommendations</span>
+                <Icon name="arrowRight" size={15} />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* STAGE 3: DEDICATED 5-CATEGORY RECOMMENDATIONS (NO MISLEADING SCORES) */}
+        {logStage === 'recommendations' && (
+          <div className="space-y-5">
+            <div className="bv-card-accent rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold bv-text">Your 5-Area Daily Recommendations ({selectedDate})</h2>
+                <p className="text-xs bv-muted">Automatically analyzed from your meals, water, sleep, movement, and screen time.</p>
+              </div>
+              <button type="button" onClick={() => onNavigate('progress')} className="px-4 py-2 rounded-xl bv-btn-secondary text-xs font-bold">
+                View My Progress →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {fiveRecs.map((rec) => (
+                <div key={rec.id} className="bv-card rounded-2xl p-5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Icon name={rec.icon} size={18} className="text-[#35C6B0]" />
+                      <h3 className="text-base font-bold bv-text">{rec.category}</h3>
+                    </div>
+                    <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                      rec.tone === 'teal' ? 'bv-badge-teal' : rec.tone === 'lavender' ? 'bv-badge-lavender' : 'bv-badge-peach'
+                    }`}>
+                      {rec.status}
+                    </span>
+                  </div>
+                  <div className="text-xs font-semibold bv-muted">Progress vs target: <strong className="bv-text">{rec.progress}</strong></div>
+                  <p className="text-xs sm:text-sm bv-text">{rec.explanation}</p>
+                  <div className="bv-card-soft rounded-xl p-3 text-xs">
+                    <strong>Suggestion: </strong>{rec.suggestion}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setLogStage('habits')}
+                className="px-4 py-2.5 rounded-xl bv-btn-secondary text-xs font-semibold"
+              >
+                ← Edit Habits
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('dashboard')}
+                className="px-5 py-2.5 rounded-xl bv-btn-primary text-xs"
+              >
+                Done — Go to Home
               </button>
             </div>
           </div>
-
-          {/* Right Live Summary Sidebar */}
-          <div className="lg:col-span-4 bv-glass-bright rounded-3xl p-5 sticky top-20 space-y-4">
-            <div>
-              <span className="text-xs font-semibold text-cyan-300">Live Body Preview</span>
-              <h3 className="text-lg font-extrabold text-white mt-0.5">
-                Today’s Balance: {preview.pillars.overall}/100
-              </h3>
-            </div>
-
-            <div className="space-y-2.5">
-              {SYSTEM_ORDER.map((sysId) => {
-                const sys = SYSTEMS[sysId];
-                const score = preview.systemScores[sysId];
-                return (
-                  <div key={sysId} className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-bold text-white">{sys.friendlyLabel}</span>
-                      <span className="text-slate-300">{preview.insights[sysId].state.label}</span>
-                    </div>
-                    <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${score}%`, backgroundColor: sys.accentHex }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                onSaveLog(form);
-                onNavigate('digital-body');
-              }}
-              className="w-full py-3 rounded-xl bv-btn-secondary text-cyan-200 font-bold text-xs flex items-center justify-center gap-1.5"
-            >
-              <span>Save & See Inside My Body</span>
-              <Icon name="arrowRight" size={14} />
-            </button>
-          </div>
-        </form>
+        )}
       </div>
     );
   }

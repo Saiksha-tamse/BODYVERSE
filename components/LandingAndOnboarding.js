@@ -1,7 +1,6 @@
 /**
- * BODYVERSE - Welcoming, Simple First Page & Personal Onboarding
- * Tagline: Your Life. Your Body. Your Health.
- * No technical jargon, no cluttered physiological scores on the landing screen.
+ * BODYVERSE - Welcoming Landing Page, Guided Multi-Step Onboarding
+ * (Basic Profile -> Medical History & Reports -> Female Menstrual Health -> Ready)
  */
 
 window.BodyverseEntry = (function () {
@@ -10,20 +9,25 @@ window.BodyverseEntry = (function () {
   const { AnatomyTwinSVG } = window.BodyverseAnatomy;
   const { SYSTEMS } = window.BodyverseData;
 
+  const CONDITION_OPTIONS = [
+    'Diabetes', 'Hypertension (High BP)', 'Thyroid Disorder', 'PCOS',
+    'High Cholesterol', 'Asthma', 'Anemia', 'Acid Reflux / GERD', 'Joint / Knee Pain'
+  ];
+
+  const ALLERGY_OPTIONS = ['Nuts', 'Peanuts', 'Dairy / Lactose', 'Gluten / Wheat', 'Eggs', 'Fish / Seafood', 'Soy'];
+
   function BrandLogo({ compact = false }) {
     return (
       <div className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-600 to-violet-600 p-[1.5px] shadow-[0_0_18px_rgba(34,211,238,0.32)]">
-          <div className="w-full h-full rounded-[10px] bg-slate-950 flex items-center justify-center">
-            <Icon name="activity" size={18} className="text-cyan-300" />
-          </div>
+        <div className="w-9 h-9 rounded-xl bg-[#35C6B0] flex items-center justify-center text-[#171B35] shadow-sm">
+          <Icon name="activity" size={18} />
         </div>
         <div>
-          <span className="font-extrabold tracking-tight text-white text-lg leading-none block">
-            BODY<span className="text-cyan-400">VERSE</span>
-          </span>
+          <div className="font-extrabold tracking-tight bv-text text-lg leading-none">
+            BODY<span className="text-[#35C6B0]">VERSE</span>
+          </div>
           {!compact && (
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-[11px] bv-muted mt-0.5">
               Your Life. Your Body. Your Health.
             </p>
           )}
@@ -32,425 +36,716 @@ window.BodyverseEntry = (function () {
     );
   }
 
-  function LandingPage({ hasProfile, profileName, onGetStarted, onExploreBody, onLaunchDemo, onGoDashboard }) {
+  function LandingPage({
+    hasProfile,
+    profileName,
+    theme,
+    onToggleTheme,
+    onGetStarted,
+    onGoDashboard,
+    onLaunchDemo,
+    onImportProfile
+  }) {
     const [previewSystem, setPreviewSystem] = useState('cardiovascular');
+    const [existingModalOpen, setExistingModalOpen] = useState(false);
+    const [importError, setImportError] = useState('');
     const activeSys = SYSTEMS[previewSystem];
 
+    const handleFileRestore = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.profile || !parsed.profile.name) {
+            setImportError('This file does not look like a BODYVERSE profile backup.');
+            return;
+          }
+          setImportError('');
+          setExistingModalOpen(false);
+          onImportProfile(parsed);
+        } catch (err) {
+          setImportError('Could not read this file. Please choose a valid JSON backup.');
+        }
+      };
+      reader.readAsText(file);
+    };
+
     return (
-      <div className="min-h-screen bv-mesh-bg bv-grid-overlay text-slate-100 flex flex-col">
-        {/* Clean Top Header */}
-        <header className="sticky top-0 z-30 border-b border-slate-800/70 bg-slate-950/75 backdrop-blur-xl">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div className="min-h-screen bv-page-bg flex flex-col">
+        {/* Clean Header */}
+        <header className="sticky top-0 z-30 border-b border-[var(--bv-border)] bg-[var(--bv-surface)]/95 backdrop-blur-md">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
             <BrandLogo />
-            <div className="flex items-center gap-2.5">
-              {hasProfile ? (
-                <button
-                  type="button"
-                  onClick={onGoDashboard}
-                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bv-btn-primary text-white flex items-center gap-1.5"
-                >
-                  <Icon name="user" size={15} />
-                  <span>Open My Profile ({profileName})</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onLaunchDemo}
-                  className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bv-btn-secondary text-cyan-200"
-                >
-                  Try Sample Profile
-                </button>
-              )}
-              {!hasProfile && (
-                <button
-                  type="button"
-                  onClick={onGetStarted}
-                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bv-btn-primary text-white"
-                >
-                  Get Started
-                </button>
-              )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                className="p-2 rounded-xl bv-btn-secondary"
+                title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                aria-label="Toggle theme"
+              >
+                <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => (hasProfile ? onGoDashboard() : setExistingModalOpen(true))}
+                className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bv-btn-secondary flex items-center gap-1.5"
+              >
+                <Icon name="user" size={15} className="text-[#35C6B0]" />
+                <span>{hasProfile ? `My Profile (${profileName})` : 'Access Profile'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={hasProfile ? onGoDashboard : onGetStarted}
+                className="px-4 py-2 rounded-xl text-xs sm:text-sm bv-btn-primary flex items-center gap-1.5"
+              >
+                <span>{hasProfile ? 'Open App' : 'Get Started'}</span>
+                <Icon name="arrowRight" size={15} />
+              </button>
             </div>
           </div>
         </header>
 
-        {/* Welcoming Hero Section */}
-        <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 lg:py-16 space-y-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            {/* Left: Friendly Plain-English Intro */}
+        <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-10 sm:py-14 space-y-14">
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-cyan-300 text-xs font-semibold">
-                <span>Your Life. Your Body. Your Health.</span>
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bv-badge-teal text-xs font-semibold">
+                <Icon name="heart" size={14} />
+                <span>Your Everyday Health & Lifestyle Companion</span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] text-white">
-                Your daily lifestyle affects your body.{' '}
-                <span className="bv-gradient-text">BODYVERSE helps you understand the connection.</span>
-              </h1>
+              <div className="space-y-3">
+                <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] bv-text">
+                  Your daily lifestyle affects your body.{' '}
+                  <span className="text-[#35C6B0]">BODYVERSE helps you understand the connection.</span>
+                </h1>
+              </div>
 
-              <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
-                Most health apps only count steps or calories. BODYVERSE shows you in plain,
-                everyday language how your meals, water, sleep, movement, and stress work together
-                inside your body—and gives simple tips you can actually use.
+              <p className="text-base sm:text-lg bv-muted leading-relaxed max-w-xl">
+                Track your meals in plain words or voice, log water, sleep, and daily movement, explore simple body insights, and ask our AI Companion anytime — all designed for everyday people.
               </p>
 
-              {/* Prominent Get Started + Existing Profile Access */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={hasProfile ? onGoDashboard : onGetStarted}
-                  className="px-7 py-3.5 rounded-xl font-bold text-base bv-btn-primary text-white flex items-center gap-2"
+                  className="px-7 py-3.5 rounded-2xl text-sm sm:text-base bv-btn-primary flex items-center gap-2"
                 >
-                  <span>{hasProfile ? `Continue as ${profileName}` : 'Get Started'}</span>
-                  <Icon name="arrowRight" size={18} />
+                  <span>{hasProfile ? 'Go to Home' : 'Get Started'}</span>
+                  <Icon name="arrowRight" size={17} />
                 </button>
-
-                {hasProfile ? (
-                  <button
-                    type="button"
-                    onClick={onGetStarted}
-                    className="px-5 py-3.5 rounded-xl font-semibold text-sm bv-btn-secondary text-slate-200"
-                  >
-                    Create New Profile
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onExploreBody}
-                    className="px-5 py-3.5 rounded-xl font-semibold text-sm bv-btn-secondary text-cyan-100 flex items-center gap-2"
-                  >
-                    <Icon name="eye" size={17} className="text-cyan-400" />
-                    <span>Explore Sample Body</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => (hasProfile ? onGoDashboard() : setExistingModalOpen(true))}
+                  className="px-5 py-3.5 rounded-2xl font-semibold text-sm bv-btn-secondary flex items-center gap-2"
+                >
+                  <Icon name="user" size={16} className="text-[#35C6B0]" />
+                  <span>{hasProfile ? `Continue as ${profileName}` : 'Existing User? Access Profile'}</span>
+                </button>
               </div>
-
-              <p className="text-xs text-slate-400">
-                Free, private, and saved right in your browser — no medical knowledge needed.
-              </p>
             </div>
 
-            {/* Right: Clean Human Body Illustration (No scores or technical clutter) */}
+            {/* Interactive Body Illustration */}
             <div className="lg:col-span-6">
-              <div className="bv-glass-bright rounded-3xl p-5 sm:p-6">
-                <div className="flex items-center justify-between mb-2">
-                  <h2 className="text-sm sm:text-base font-bold text-white">
-                    Tap any body system to see what it does
-                  </h2>
-                  <span className="text-xs text-cyan-300 font-medium">6 Body Systems</span>
+              <div className="bv-card rounded-3xl p-5 sm:p-6">
+                <div className="mb-3">
+                  <h2 className="text-base font-bold bv-text">Explore Your Body</h2>
+                  <p className="text-xs bv-muted">Tap any system to learn what it does in simple words</p>
                 </div>
 
                 <AnatomyTwinSVG
                   selectedSystem={previewSystem}
                   onSelectSystem={setPreviewSystem}
-                  hideScores={true}
-                  showScanline={false}
+                  showStatusDots={false}
+                  theme={theme}
                 />
 
-                <div className="mt-4 rounded-2xl bg-slate-950/75 border border-slate-800 p-4">
+                <div className="mt-4 rounded-2xl bv-card-soft p-4">
                   <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: activeSys.accentHex }}
-                    />
-                    <span className="text-sm font-bold text-white">
-                      {activeSys.name} — {activeSys.friendlyLabel}
-                    </span>
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: activeSys.accentHex }} />
+                    <span className="text-sm font-bold bv-text">{activeSys.name}</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    {activeSys.basicFunction}
-                  </p>
+                  <p className="text-xs sm:text-sm bv-muted leading-relaxed">{activeSys.basicFunction}</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* How It Works */}
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {[
+              { n: '1', title: 'Create Your Personal Profile', desc: 'Share your basic goals plus optional medical conditions, medicines, and allergies.' },
+              { n: '2', title: 'Speak or Type Your Meals & Habits', desc: 'Describe meals naturally (e.g. "1 bowl rice, 1 fish fry") and get automatic nutrition insights.' },
+              { n: '3', title: 'See Trends & Ask AI Companion', desc: 'Track your history with charts, view 7–90 day trends, and get tailored food swaps.' }
+            ].map((step) => (
+              <div key={step.n} className="bv-card rounded-2xl p-6 space-y-2">
+                <div className="w-8 h-8 rounded-xl bv-badge-teal font-extrabold text-sm flex items-center justify-center">
+                  {step.n}
+                </div>
+                <h3 className="text-base font-bold bv-text">{step.title}</h3>
+                <p className="text-sm bv-muted leading-relaxed">{step.desc}</p>
+              </div>
+            ))}
+          </section>
+        </main>
+
+        {/* Existing User Modal */}
+        {existingModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="bv-card rounded-3xl w-full max-w-md p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-extrabold bv-text">Access Your Profile</h2>
+                  <p className="text-xs bv-muted mt-0.5">Restore a saved backup or try a sample profile first.</p>
+                </div>
+                <button type="button" onClick={() => setExistingModalOpen(false)} className="p-1.5 bv-muted">
+                  <Icon name="x" size={18} />
+                </button>
+              </div>
+              {importError && <div className="rounded-xl bv-badge-peach p-3 text-xs">{importError}</div>}
+              <div className="space-y-3 text-xs">
+                <div className="rounded-2xl bv-card-soft p-4 space-y-2">
+                  <div className="font-bold bv-text">Restore from Backup (.json)</div>
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bv-btn-secondary font-semibold cursor-pointer">
+                    <Icon name="upload" size={14} className="text-[#35C6B0]" />
+                    <span>Upload Backup File</span>
+                    <input type="file" accept=".json,application/json" onChange={handleFileRestore} className="hidden" />
+                  </label>
+                </div>
+                <div className="rounded-2xl bv-card-soft p-4 space-y-2">
+                  <div className="font-bold bv-text">Try Sample Profile</div>
+                  <p className="bv-muted">Explore BODYVERSE with 7 days of sample meals & habits (separate from real user data).</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExistingModalOpen(false);
+                      onLaunchDemo();
+                    }}
+                    className="px-4 py-2 rounded-xl bv-btn-primary"
+                  >
+                    Load Sample Profile
+                  </button>
                 </div>
               </div>
             </div>
           </div>
-
-          {/* How It Works (Simple 3 Steps) */}
-          <section className="space-y-5">
-            <div className="text-center max-w-2xl mx-auto">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">How BODYVERSE Works</h2>
-              <p className="text-sm text-slate-400 mt-1">
-                Three simple steps to understand your body better every day.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="bv-glass rounded-2xl p-6 space-y-2">
-                <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-400/30 text-blue-300 font-extrabold flex items-center justify-center text-sm">
-                  1
-                </div>
-                <h3 className="text-base font-bold text-white">Tell Us About Your Day</h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Simply select the everyday foods you ate (like idli, chapati, dal, rice, or fruit),
-                  your water, walking, sleep, and stress. No manual calorie math needed.
-                </p>
-              </div>
-
-              <div className="bv-glass rounded-2xl p-6 space-y-2">
-                <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 font-extrabold flex items-center justify-center text-sm">
-                  2
-                </div>
-                <h3 className="text-base font-bold text-white">See How Your Body Responds</h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Tap <strong>My Body</strong> to see in plain English how your heart, lungs,
-                  stomach, muscles, bones, and brain respond to your daily routine.
-                </p>
-              </div>
-
-              <div className="bv-glass rounded-2xl p-6 space-y-2">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-extrabold flex items-center justify-center text-sm">
-                  3
-                </div>
-                <h3 className="text-base font-bold text-white">Get Clear, Everyday Tips</h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  See practical suggestions tailored to your day—like adding a short walk,
-                  drinking an extra glass of water, or winding down earlier for better sleep.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Simple Benefits */}
-          <section className="bv-glass rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white">
-                Built for Everyday People, Not Medical Experts
-              </h2>
-              <ul className="space-y-1.5 text-sm text-slate-300 pt-1">
-                <li className="flex items-center gap-2">
-                  <Icon name="checkCircle" size={16} className="text-emerald-400" />
-                  <span><strong>Automatic Meal Nutrition:</strong> Just pick what you ate—calories, protein, and carbs are estimated for you.</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Icon name="checkCircle" size={16} className="text-emerald-400" />
-                  <span><strong>Simple Explanations:</strong> Understand why 5 hours of sleep or sitting all day affects your energy.</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Icon name="checkCircle" size={16} className="text-emerald-400" />
-                  <span><strong>Your Data Stays Yours:</strong> Everything saves privately on your own device.</span>
-                </li>
-              </ul>
-            </div>
-
-            <button
-              type="button"
-              onClick={hasProfile ? onGoDashboard : onGetStarted}
-              className="px-6 py-3.5 rounded-xl font-bold text-sm bv-btn-primary text-white shrink-0"
-            >
-              {hasProfile ? 'Go to My Home Page' : 'Start Your Profile Now'}
-            </button>
-          </section>
-        </main>
+        )}
       </div>
     );
   }
 
+  /* ========================================================================
+     GUIDED MULTI-STEP ONBOARDING MODAL
+     ======================================================================== */
   function OnboardingModal({ isOpen, initialProfile, onClose, onSave, onUseDemo }) {
+    const [step, setStep] = useState(1); // 1: Basic, 2: Medical & Meds, 3: Menstrual (if Female), 4: Targets
+    const [error, setError] = useState('');
+
     const [form, setForm] = useState({
       name: initialProfile?.name || '',
       age: initialProfile?.age || 24,
-      heightCm: initialProfile?.heightCm || 170,
-      weightKg: initialProfile?.weightKg || 68,
+      heightCm: initialProfile?.heightCm || 168,
+      weightKg: initialProfile?.weightKg || 65,
       gender: initialProfile?.gender || '',
-      fitnessGoal: initialProfile?.fitnessGoal || 'Build Energy & Stamina',
-      activityLevel: initialProfile?.activityLevel || 'Moderately Active'
+      fitnessGoal: initialProfile?.fitnessGoal || 'Build Endurance & Recovery',
+      activityLevel: initialProfile?.activityLevel || 'Moderately Active',
+      dietPreference: initialProfile?.dietPreference || 'All',
+      allergies: initialProfile?.allergies || [],
+      hasMedicalConditions: initialProfile?.hasMedicalConditions || false,
+      medicalConditions: initialProfile?.medicalConditions || [],
+      medicines: initialProfile?.medicines || [],
+      uploadedReports: initialProfile?.uploadedReports || [],
+      menstrualHealth: initialProfile?.menstrualHealth || {
+        lastPeriodDate: '',
+        cycleLength: 28,
+        periodDuration: 5,
+        regularity: 'Regular',
+        symptoms: [],
+        notes: '',
+        history: []
+      }
     });
-    const [error, setError] = useState('');
+
+    const [customCondition, setCustomCondition] = useState('');
+    const [medName, setMedName] = useState('');
+    const [medDose, setMedDose] = useState('');
+    const [medFreq, setMedFreq] = useState('Once daily');
+    const [reportConsent, setReportConsent] = useState(false);
+    const [pendingReport, setPendingReport] = useState(null);
+    const [manualReportSummary, setManualReportSummary] = useState('');
 
     if (!isOpen) return null;
 
-    const handleSubmit = (e) => {
-      e.preventDefault();
-      if (!form.name.trim()) {
-        setError('Please enter your name so we can personalize your profile.');
-        return;
-      }
-      if (Number(form.age) < 10 || Number(form.age) > 100) {
-        setError('Please enter an age between 10 and 100.');
-        return;
-      }
-      if (Number(form.heightCm) < 100 || Number(form.heightCm) > 240) {
-        setError('Please enter height in cm between 100 and 240.');
-        return;
-      }
-      if (Number(form.weightKg) < 30 || Number(form.weightKg) > 250) {
-        setError('Please enter weight in kg between 30 and 250.');
-        return;
-      }
-      setError('');
-      onSave(form);
+    const isFemale = form.gender === 'Female';
+    const totalSteps = isFemale ? 4 : 3;
+    const displayStep = !isFemale && step === 4 ? 3 : step;
+
+    const validateStep1 = () => {
+      if (!form.name.trim()) return 'Please enter your name.';
+      if (Number(form.age) < 10 || Number(form.age) > 100) return 'Please enter a valid age (10–100).';
+      if (Number(form.heightCm) < 100 || Number(form.heightCm) > 240) return 'Please enter height in cm (100–240).';
+      if (Number(form.weightKg) < 30 || Number(form.weightKg) > 250) return 'Please enter weight in kg (30–250).';
+      return '';
     };
 
-    const previewTargets = window.BodyverseStorage.getDefaultTargets(
-      form.activityLevel,
-      Number(form.weightKg)
-    );
+    const handleNext = () => {
+      if (step === 1) {
+        const err = validateStep1();
+        if (err) {
+          setError(err);
+          return;
+        }
+        setError('');
+        setStep(2);
+      } else if (step === 2) {
+        setError('');
+        setStep(isFemale ? 3 : 4);
+      } else if (step === 3) {
+        setError('');
+        setStep(4);
+      }
+    };
+
+    const handleReportUpload = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !reportConsent) return;
+      const analysis = await window.BodyverseEngine.analyzeMedicalReportFile(file);
+      setPendingReport(analysis);
+      setManualReportSummary('');
+    };
+
+    const handleConfirmReport = () => {
+      if (!pendingReport) return;
+      const newConds = [...new Set([...(form.medicalConditions || []), ...(pendingReport.extractedConditions || [])])];
+      const confirmedRec = {
+        id: `rep-${Date.now()}`,
+        fileName: pendingReport.fileName,
+        uploadedAt: window.BodyverseData.daysAgoISO(0),
+        extractedFindings: pendingReport.extractedFindings || [],
+        manualSummary: manualReportSummary.trim(),
+        confirmed: true
+      };
+      setForm({
+        ...form,
+        hasMedicalConditions: form.hasMedicalConditions || newConds.length > 0,
+        medicalConditions: newConds,
+        uploadedReports: [...form.uploadedReports, confirmedRec]
+      });
+      setPendingReport(null);
+      setManualReportSummary('');
+    };
+
+    const handleAddMedicine = () => {
+      if (!medName.trim()) return;
+      setForm({
+        ...form,
+        medicines: [
+          ...form.medicines,
+          { id: `med-${Date.now()}`, name: medName.trim(), dosage: medDose.trim(), frequency: medFreq, notes: '' }
+        ]
+      });
+      setMedName('');
+      setMedDose('');
+    };
+
+    const previewTargets = window.BodyverseStorage.getDefaultTargets(form.activityLevel, Number(form.weightKg));
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-        <div className="bv-glass-bright rounded-3xl w-full max-w-lg p-6 sm:p-7 max-h-[92vh] overflow-y-auto">
-          <div className="flex items-start justify-between gap-4 mb-5">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+        <div className="bv-card rounded-3xl w-full max-w-2xl p-6 sm:p-7 max-h-[92vh] overflow-y-auto space-y-5">
+          {/* Header & Progress Bar */}
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white">
-                Set Up Your Personal Profile
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#35C6B0]">
+                Step {displayStep} of {totalSteps}
+              </span>
+              <h2 className="text-xl font-extrabold bv-text mt-0.5">
+                {step === 1 && 'Basic Personal Profile'}
+                {step === 2 && 'Medical History & Medicines (Optional)'}
+                {step === 3 && 'Menstrual Health (Optional)'}
+                {step === 4 && 'Your Personal Daily Guides'}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                Tell us a few basics so BODYVERSE can suggest comfortable water, step, and sleep goals for you.
-              </p>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-slate-900/80 border border-slate-700 text-slate-400 hover:text-white"
-              aria-label="Close"
-            >
-              <Icon name="x" size={18} />
+            <button type="button" onClick={onClose} className="p-2 rounded-xl bv-btn-secondary">
+              <Icon name="x" size={16} />
             </button>
           </div>
 
+          <div className="w-full h-1.5 rounded-full bg-[var(--bv-border)] overflow-hidden">
+            <div
+              className="h-full bg-[#35C6B0] transition-all"
+              style={{ width: `${Math.round((displayStep / totalSteps) * 100)}%` }}
+            />
+          </div>
+
           {error && (
-            <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs flex items-center gap-2">
+            <div className="px-3.5 py-2.5 rounded-xl bv-badge-peach text-xs flex items-center gap-2">
               <Icon name="alertTriangle" size={15} />
               <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* STEP 1: BASIC PROFILE */}
+          {step === 1 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                  Your Name *
-                </label>
+                <label className="block font-bold bv-text mb-1">Your Name *</label>
                 <input
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g., Priya Nair"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"
+                  placeholder="e.g., Priya, Aarav"
+                  className={`w-full px-3.5 py-2.5 rounded-xl bv-input text-sm ${error && !form.name.trim() ? 'border-rose-500' : ''}`}
                 />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Age (years) *</label>
-                <input
-                  type="number"
-                  value={form.age}
-                  onChange={(e) => setForm({ ...form, age: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"
-                />
+                <label className="block font-bold bv-text mb-1">Age (years) *</label>
+                <input type="number" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} className="w-full px-3.5 py-2 rounded-xl bv-input text-sm" />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Gender (optional)</label>
-                <select
-                  value={form.gender}
-                  onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"
-                >
+                <label className="block font-bold bv-text mb-1">Gender</label>
+                <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} className="w-full px-3.5 py-2 rounded-xl bv-input text-sm">
                   <option value="">Prefer not to say</option>
                   <option value="Female">Female</option>
                   <option value="Male">Male</option>
                   <option value="Non-binary">Non-binary</option>
                 </select>
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Height (cm) *</label>
-                <input
-                  type="number"
-                  value={form.heightCm}
-                  onChange={(e) => setForm({ ...form, heightCm: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"
-                />
+                <label className="block font-bold bv-text mb-1">Height (cm) *</label>
+                <input type="number" value={form.heightCm} onChange={(e) => setForm({ ...form, heightCm: e.target.value })} className="w-full px-3.5 py-2 rounded-xl bv-input text-sm" />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Weight (kg) *</label>
-                <input
-                  type="number"
-                  step="any"
-                  value={form.weightKg}
-                  onChange={(e) => setForm({ ...form, weightKg: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"
-                />
+                <label className="block font-bold bv-text mb-1">Weight (kg) *</label>
+                <input type="number" step="any" value={form.weightKg} onChange={(e) => setForm({ ...form, weightKg: e.target.value })} className="w-full px-3.5 py-2 rounded-xl bv-input text-sm" />
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">What is your main goal?</label>
-                <select
-                  value={form.fitnessGoal}
-                  onChange={(e) => setForm({ ...form, fitnessGoal: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"
-                >
-                  <option value="Build Energy & Stamina">Build Energy & Stamina</option>
-                  <option value="Get Stronger & Recover Better">Get Stronger & Recover Better</option>
-                  <option value="Sleep Better & Reduce Stress">Sleep Better & Reduce Stress</option>
-                  <option value="Stay Active & Maintain Weight">Stay Active & Maintain Weight</option>
-                  <option value="Eat Balanced Everyday Meals">Eat Balanced Everyday Meals</option>
+                <label className="block font-bold bv-text mb-1">Main Goal</label>
+                <select value={form.fitnessGoal} onChange={(e) => setForm({ ...form, fitnessGoal: e.target.value })} className="w-full px-3.5 py-2 rounded-xl bv-input text-sm">
+                  <option value="Build Endurance & Recovery">Build Stamina & Fitness</option>
+                  <option value="Strength & Muscle Support">Get Stronger</option>
+                  <option value="Energy & Sleep Consistency">Improve Sleep & Energy</option>
+                  <option value="Balanced Weight & Mobility">Healthy Weight & Mobility</option>
+                  <option value="Stress & Cognitive Wellness">Lower Stress & Feel Calmer</option>
                 </select>
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">How active are you daily?</label>
-                <select
-                  value={form.activityLevel}
-                  onChange={(e) => setForm({ ...form, activityLevel: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-cyan-400"
-                >
-                  <option value="Sedentary">Mostly Sitting (Desk / Study)</option>
-                  <option value="Lightly Active">Lightly Active (Short walks)</option>
-                  <option value="Moderately Active">Moderately Active</option>
-                  <option value="Very Active">Very Active</option>
-                  <option value="Athlete">Sports / Heavy Training</option>
+                <label className="block font-bold bv-text mb-1">Food Preference</label>
+                <select value={form.dietPreference} onChange={(e) => setForm({ ...form, dietPreference: e.target.value })} className="w-full px-3.5 py-2 rounded-xl bv-input text-sm">
+                  <option value="All">No restriction (All foods)</option>
+                  <option value="Vegetarian">Vegetarian</option>
+                  <option value="Eggetarian">Eggetarian</option>
+                  <option value="Vegan">Vegan</option>
+                  <option value="Non-Vegetarian">Non-Vegetarian</option>
                 </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-bold bv-text mb-1.5">Any Food Allergies? (Optional)</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALLERGY_OPTIONS.map((al) => {
+                    const active = form.allergies.includes(al);
+                    return (
+                      <button
+                        key={al}
+                        type="button"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            allergies: active ? form.allergies.filter((x) => x !== al) : [...form.allergies, al]
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                          active ? 'bg-[#F2B880] text-[#171B35] border-[#F2B880]' : 'bv-btn-secondary'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}{al}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
+          )}
 
-            <div className="rounded-2xl bg-slate-900/75 border border-slate-800 p-3.5">
-              <p className="text-xs font-semibold text-cyan-300 mb-2">
-                Suggested Daily Goals for You (Editable anytime)
+          {/* STEP 2: MEDICAL HISTORY & REPORT UPLOAD */}
+          {step === 2 && (
+            <div className="space-y-4 text-xs">
+              <div className="bv-card-soft rounded-2xl p-4 space-y-3">
+                <div className="font-bold bv-text text-sm">Do you have any existing medical conditions?</div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, hasMedicalConditions: false, medicalConditions: [] })}
+                    className={`px-4 py-2 rounded-xl font-bold border ${
+                      !form.hasMedicalConditions ? 'bg-[#35C6B0] text-[#171B35] border-[#35C6B0]' : 'bv-btn-secondary'
+                    }`}
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, hasMedicalConditions: true })}
+                    className={`px-4 py-2 rounded-xl font-bold border ${
+                      form.hasMedicalConditions ? 'bg-[#35C6B0] text-[#171B35] border-[#35C6B0]' : 'bv-btn-secondary'
+                    }`}
+                  >
+                    Yes
+                  </button>
+                </div>
+
+                {form.hasMedicalConditions && (
+                  <div className="space-y-3 pt-2 border-t border-[var(--bv-border)]">
+                    <div className="flex flex-wrap gap-1.5">
+                      {CONDITION_OPTIONS.map((cond) => {
+                        const active = form.medicalConditions.includes(cond);
+                        return (
+                          <button
+                            key={cond}
+                            type="button"
+                            onClick={() =>
+                              setForm({
+                                ...form,
+                                medicalConditions: active
+                                  ? form.medicalConditions.filter((c) => c !== cond)
+                                  : [...form.medicalConditions, cond]
+                              })
+                            }
+                            className={`px-2.5 py-1 rounded-full font-semibold border ${
+                              active ? 'bg-[#A99AEF] text-[#171B35] border-[#A99AEF]' : 'bv-btn-secondary'
+                            }`}
+                          >
+                            {active ? '✓ ' : '+ '}{cond}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={customCondition}
+                        onChange={(e) => setCustomCondition(e.target.value)}
+                        placeholder="Add another condition (optional)"
+                        className="flex-1 px-3 py-2 rounded-xl bv-input"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!customCondition.trim()) return;
+                          setForm({ ...form, medicalConditions: [...new Set([...form.medicalConditions, customCondition.trim()])] });
+                          setCustomCondition('');
+                        }}
+                        className="px-3 py-2 rounded-xl bv-btn-secondary font-bold"
+                      >
+                        Add
+                      </button>
+                    </div>
+
+                    {/* Medical Report Upload with Consent */}
+                    <div className="bv-card rounded-xl p-3 space-y-2">
+                      <div className="font-bold bv-text">Upload Medical Report (PDF or Image, Optional)</div>
+                      <label className="flex items-start gap-2 bv-muted cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={reportConsent}
+                          onChange={(e) => setReportConsent(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          I consent to BODYVERSE processing this file privately inside my browser to extract health summary notes. Nothing is uploaded to external servers.
+                        </span>
+                      </label>
+                      {reportConsent && (
+                        <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bv-btn-secondary font-semibold cursor-pointer">
+                          <Icon name="upload" size={14} className="text-[#35C6B0]" />
+                          <span>Choose PDF or Image</span>
+                          <input type="file" accept=".pdf,image/*" onChange={handleReportUpload} className="hidden" />
+                        </label>
+                      )}
+                      {pendingReport && (
+                        <div className="bv-card-soft rounded-xl p-3 space-y-2">
+                          <div className="font-bold bv-text">{pendingReport.fileName}</div>
+                          <p className="bv-muted">{pendingReport.note}</p>
+                          {pendingReport.extractedFindings.length > 0 && (
+                            <div className="bv-badge-teal rounded-lg p-2">
+                              Detected: {pendingReport.extractedFindings.join(', ')}
+                            </div>
+                          )}
+                          <input
+                            type="text"
+                            value={manualReportSummary}
+                            onChange={(e) => setManualReportSummary(e.target.value)}
+                            placeholder="Review or add key report notes (e.g., HbA1c 6.4%, Low Vitamin D)"
+                            className="w-full px-3 py-2 rounded-lg bv-input"
+                          />
+                          <button type="button" onClick={handleConfirmReport} className="px-3 py-1.5 rounded-lg bv-btn-primary">
+                            Confirm Extracted Details
+                          </button>
+                        </div>
+                      )}
+                      {form.uploadedReports.length > 0 && (
+                        <div className="text-[11px] text-[#0F8B79] dark:text-[#35C6B0] font-semibold">
+                          ✓ {form.uploadedReports.length} report(s) confirmed
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Current Medicines */}
+              <div className="bv-card-soft rounded-2xl p-4 space-y-2.5">
+                <div className="font-bold bv-text">Current Medicines or Tablets (Optional)</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input type="text" value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="Medicine name" className="px-3 py-2 rounded-xl bv-input" />
+                  <input type="text" value={medDose} onChange={(e) => setMedDose(e.target.value)} placeholder="Dosage (optional)" className="px-3 py-2 rounded-xl bv-input" />
+                  <div className="flex gap-1.5">
+                    <select value={medFreq} onChange={(e) => setMedFreq(e.target.value)} className="flex-1 px-2 py-2 rounded-xl bv-input">
+                      <option value="Once daily">Once daily</option>
+                      <option value="Twice daily">Twice daily</option>
+                      <option value="After meals">After meals</option>
+                      <option value="As needed">As needed</option>
+                    </select>
+                    <button type="button" onClick={handleAddMedicine} className="px-3 py-2 rounded-xl bv-btn-secondary font-bold">Add</button>
+                  </div>
+                </div>
+                {form.medicines.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {form.medicines.map((m) => (
+                      <span key={m.id} className="bv-badge-lavender px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1.5">
+                        {m.name} {m.dosage && `(${m.dosage})`} • {m.frequency}
+                        <button type="button" onClick={() => setForm({ ...form, medicines: form.medicines.filter((x) => x.id !== m.id) })}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: FEMALE-ONLY MENSTRUAL HEALTH */}
+          {step === 3 && isFemale && (
+            <div className="bv-card-soft rounded-2xl p-4 space-y-3 text-xs">
+              <p className="bv-muted">
+                Private to your profile — helps tailor gentle energy, hydration, and nutrition tips when relevant.
               </p>
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="rounded-xl bg-slate-950/70 p-2">
-                  <div className="text-slate-400">Water</div>
-                  <div className="font-bold text-cyan-300 text-sm">{previewTargets.waterTargetLiters} L</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold bv-text mb-1">Last Period Start Date</label>
+                  <input
+                    type="date"
+                    value={form.menstrualHealth.lastPeriodDate}
+                    onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, lastPeriodDate: e.target.value } })}
+                    className="w-full px-3 py-2 rounded-xl bv-input"
+                  />
                 </div>
-                <div className="rounded-xl bg-slate-950/70 p-2">
-                  <div className="text-slate-400">Steps</div>
-                  <div className="font-bold text-blue-300 text-sm">{previewTargets.stepTarget.toLocaleString()}</div>
+                <div>
+                  <label className="block font-bold bv-text mb-1">Cycle Regularity</label>
+                  <select
+                    value={form.menstrualHealth.regularity}
+                    onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, regularity: e.target.value } })}
+                    className="w-full px-3 py-2 rounded-xl bv-input"
+                  >
+                    <option value="Regular">Regular</option>
+                    <option value="Somewhat Irregular">Somewhat Irregular</option>
+                    <option value="Irregular">Irregular</option>
+                  </select>
                 </div>
-                <div className="rounded-xl bg-slate-950/70 p-2">
-                  <div className="text-slate-400">Sleep</div>
-                  <div className="font-bold text-violet-300 text-sm">{previewTargets.sleepTargetHours} hrs</div>
+                <div>
+                  <label className="block font-bold bv-text mb-1">Average Cycle Length (days)</label>
+                  <input
+                    type="number" min="18" max="60"
+                    value={form.menstrualHealth.cycleLength}
+                    onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, cycleLength: Number(e.target.value) } })}
+                    className="w-full px-3 py-2 rounded-xl bv-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold bv-text mb-1">Period Duration (days)</label>
+                  <input
+                    type="number" min="1" max="14"
+                    value={form.menstrualHealth.periodDuration}
+                    onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, periodDuration: Number(e.target.value) } })}
+                    className="w-full px-3 py-2 rounded-xl bv-input"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold bv-text mb-1">Optional Symptoms or Notes</label>
+                <input
+                  type="text"
+                  value={form.menstrualHealth.notes}
+                  onChange={(e) => setForm({ ...form, menstrualHealth: { ...form.menstrualHealth, notes: e.target.value } })}
+                  placeholder="e.g., Mild cramps, low energy on day 1–2"
+                  className="w-full px-3 py-2 rounded-xl bv-input"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4: SUMMARY & TARGETS */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <div className="bv-card-soft rounded-2xl p-4 space-y-2 text-xs">
+                <div className="font-bold text-sm bv-text">Everything is ready, {form.name}!</div>
+                <p className="bv-muted">
+                  Here are your suggested daily guides (you can customize them anytime in My Profile):
+                </p>
+                <div className="grid grid-cols-3 gap-2 text-center pt-1">
+                  <div className="bv-card rounded-xl p-2.5">
+                    <div className="bv-muted">Water</div>
+                    <div className="font-extrabold text-sm text-[#35C6B0]">{previewTargets.waterTargetLiters} L</div>
+                  </div>
+                  <div className="bv-card rounded-xl p-2.5">
+                    <div className="bv-muted">Steps</div>
+                    <div className="font-extrabold text-sm text-[#A99AEF]">{previewTargets.stepTarget.toLocaleString()}</div>
+                  </div>
+                  <div className="bv-card rounded-xl p-2.5">
+                    <div className="bv-muted">Sleep</div>
+                    <div className="font-extrabold text-sm text-[#F2B880]">{previewTargets.sleepTargetHours} hrs</div>
+                  </div>
                 </div>
               </div>
             </div>
+          )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          {/* Footer Navigation */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--bv-border)]">
+            {step === 1 ? (
+              <button type="button" onClick={onUseDemo} className="text-xs font-semibold text-[#0F8B79] dark:text-[#35C6B0] hover:underline">
+                Or try Sample Profile
+              </button>
+            ) : (
               <button
                 type="button"
-                onClick={onUseDemo}
-                className="text-xs font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-4"
+                onClick={() => setStep(step === 4 && !isFemale ? 2 : step - 1)}
+                className="px-4 py-2 rounded-xl bv-btn-secondary text-xs font-semibold flex items-center gap-1"
               >
-                Or explore a 14-day Sample Profile
+                <Icon name="arrowLeft" size={14} />
+                <span>Back</span>
               </button>
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold bv-btn-secondary text-slate-200"
-                >
-                  Cancel
+            )}
+
+            <div className="flex items-center gap-2">
+              {(step === 2 || step === 3) && (
+                <button type="button" onClick={handleNext} className="px-4 py-2 rounded-xl bv-btn-secondary text-xs font-semibold">
+                  Skip →
                 </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bv-btn-primary text-white"
-                >
-                  Save & Start
+              )}
+              {step < 4 ? (
+                <button type="button" onClick={handleNext} className="px-5 py-2.5 rounded-xl bv-btn-primary text-xs flex items-center gap-1.5">
+                  <span>Save & Continue</span>
+                  <Icon name="arrowRight" size={14} />
                 </button>
-              </div>
+              ) : (
+                <button type="button" onClick={() => onSave(form)} className="px-6 py-2.5 rounded-xl bv-btn-primary text-xs sm:text-sm">
+                  Start Using BODYVERSE
+                </button>
+              )}
             </div>
-          </form>
+          </div>
         </div>
       </div>
     );

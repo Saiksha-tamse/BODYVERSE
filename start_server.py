@@ -39,7 +39,7 @@ def run():
 
     url = f"http://localhost:{port}"
     print("=" * 65)
-    print("  BODYVERSE - Your Life. Your Body. Your Health.")
+    print("  BODYVERSE - Your Life. Your Body. Your Digital Twin.")
     print("  BETATHON 2026 | Fitness Track Prototype")
     print("=" * 65)
     print(f"[*] Serving files from: {DIRECTORY}")
