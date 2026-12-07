@@ -14,6 +14,7 @@
   const { CompanionPage, RoutinePage } = window.BodyverseExtraPages;
   const { ProfilePage } = window.BodyverseInsightsPages;
   const Storage = window.BodyverseStorage;
+  const API = window.BodyverseAPI;
 
   const NAV_ITEMS = [
     { id: 'dashboard', label: 'Home', icon: 'home' },
@@ -35,6 +36,33 @@
     const [onboardingOpen, setOnboardingOpen] = useState(false);
     const [mobileNavOpen, setMobileNavOpen] = useState(false);
     const [toast, setToast] = useState(null);
+    const [backendStatus, setBackendStatus] = useState({ connected: false, profiles: [] });
+
+    useEffect(() => {
+      let mounted = true;
+      (async () => {
+        if (!API) return;
+        const health = await API.checkHealth();
+        if (!mounted || !health.connected) return;
+        const profiles = await API.listProfiles();
+        if (!mounted) return;
+        setBackendStatus({ connected: true, profiles });
+
+        const local = Storage.loadState();
+        const pid = API.getProfileId();
+        const remoteState = await API.fetchState(pid);
+        if (!mounted) return;
+        if (!local.profile && remoteState && remoteState.profile) {
+          Storage.saveState(remoteState);
+          setAppState(Storage.loadState());
+        } else if (local.profile && (!remoteState || !remoteState.profile)) {
+          await API.syncFullState(local, pid);
+        }
+      })();
+      return () => {
+        mounted = false;
+      };
+    }, []);
 
     useEffect(() => {
       document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -53,20 +81,42 @@
 
     const handleLaunchDemo = (targetPage = 'dashboard') => {
       const demo = Storage.createDemoState();
+      if (API) API.setProfileId('demo');
       setAppState(demo);
       setOnboardingOpen(false);
       setActivePage(targetPage);
       setViewMode('app');
+      if (API && backendStatus.connected) {
+        API.syncFullState(demo, 'demo').then(() => API.listProfiles().then((profiles) => setBackendStatus((s) => ({ ...s, profiles }))));
+      }
       showToast('Sample profile loaded.', 'success');
     };
 
     const handleSaveOnboarding = (formData) => {
       const next = Storage.saveOnboardingProfile(formData);
+      const pid = `user-${Date.now()}`;
+      if (API) API.setProfileId(pid);
       setAppState(next);
       setOnboardingOpen(false);
       setActivePage('dashboard');
       setViewMode('app');
+      if (API && backendStatus.connected) {
+        API.syncFullState(next, pid).then(() => API.listProfiles().then((profiles) => setBackendStatus((s) => ({ ...s, profiles }))));
+      }
       showToast(`Profile created for ${next.profile.name}!`, 'success');
+    };
+
+    const handleSelectServerProfile = async (profileId) => {
+      if (!API) return;
+      const remote = await API.fetchState(profileId);
+      if (remote && remote.profile) {
+        API.setProfileId(profileId);
+        Storage.saveState(remote);
+        setAppState(Storage.loadState());
+        setActivePage('dashboard');
+        setViewMode('app');
+        showToast(`Loaded profile for ${remote.profile.name}.`, 'success');
+      }
     };
 
     const handleImportProfile = (backupPayload) => {
@@ -77,48 +127,75 @@
       const externalLogs = Array.isArray(backupPayload.externalLogs) ? backupPayload.externalLogs : [];
       const routine = backupPayload.routine || Storage.createSuggestedRoutine(profile);
       const next = { profile, dailyLogs, externalLogs, routine, chatHistory: [], isDemoMode: false };
+      const pid = profile.id || `user-${Date.now()}`;
+      if (API) API.setProfileId(pid);
       Storage.saveState(next);
       setAppState(next);
       setActivePage('dashboard');
       setViewMode('app');
+      if (API && backendStatus.connected) {
+        API.syncFullState(next, pid);
+      }
       showToast(`Welcome back, ${profile.name}!`, 'success');
     };
 
     const handleUpdateProfile = (updatedFields) => {
       const next = Storage.updateProfile(appState, updatedFields);
       setAppState(next);
+      if (API && backendStatus.connected) {
+        API.saveProfile(next.profile, next.isDemoMode);
+      }
       showToast('Profile saved.', 'success');
     };
 
     const handleSaveDailyLog = (logEntry) => {
       const next = Storage.upsertDailyLog(appState, logEntry);
       setAppState(next);
+      const savedLog = next.dailyLogs.find((l) => l.date === logEntry.date) || logEntry;
+      if (API && backendStatus.connected) {
+        API.upsertDailyLog(savedLog);
+      }
       showToast(`Saved record for ${logEntry.date}.`, 'success');
     };
 
     const handleDeleteDailyLog = (date) => {
       const next = Storage.deleteDailyLog(appState, date);
       setAppState(next);
+      if (API && backendStatus.connected) {
+        API.deleteDailyLog(date);
+      }
       showToast(`Deleted record for ${date}.`, 'info');
     };
 
     const handleAddExternalLog = (entry) => {
       const next = Storage.addExternalLog(appState, entry);
       setAppState(next);
+      if (API && backendStatus.connected) {
+        API.addObservation(next.externalLogs[0] || entry);
+      }
       showToast('Measurement saved.', 'success');
     };
 
     const handleUpdateRoutine = (nextRoutine) => {
       const next = Storage.updateRoutine(appState, nextRoutine);
       setAppState(next);
+      if (API && backendStatus.connected) {
+        API.saveRoutine(nextRoutine);
+      }
     };
 
     const handleSaveChat = (messages) => {
       const next = Storage.saveChatHistory(appState, messages);
       setAppState(next);
+      if (API && backendStatus.connected) {
+        API.saveChat(next.chatHistory);
+      }
     };
 
     const handleResetAll = () => {
+      if (API && backendStatus.connected) {
+        API.deleteState().then(() => API.listProfiles().then((profiles) => setBackendStatus((s) => ({ ...s, profiles }))));
+      }
       const fresh = Storage.resetAllData();
       setAppState(fresh);
       setViewMode('landing');
@@ -144,6 +221,8 @@
             onGoDashboard={() => setViewMode('app')}
             onLaunchDemo={() => handleLaunchDemo('dashboard')}
             onImportProfile={handleImportProfile}
+            backendStatus={backendStatus}
+            onSelectServerProfile={handleSelectServerProfile}
           />
           <OnboardingModal
             isOpen={onboardingOpen}
@@ -197,6 +276,10 @@
 
           <div className="p-4 border-t border-[var(--bv-border)] text-[11px] bv-muted space-y-2">
             <div>Logged in as <strong className="bv-text">{profile.name}</strong></div>
+            <div className="flex items-center gap-1.5">
+              <span className={`w-2 h-2 rounded-full ${backendStatus.connected ? 'bg-emerald-400' : 'bg-slate-400'}`} />
+              <span>{backendStatus.connected ? 'SQLite Backend Connected' : 'Local Browser Storage'}</span>
+            </div>
             {isDemoMode && (
               <button type="button" onClick={() => setOnboardingOpen(true)} className="text-[#0F8B79] dark:text-[#35C6B0] font-bold hover:underline block">
                 Create Your Own Profile →
@@ -351,6 +434,8 @@
                 profile={profile}
                 dailyLogs={dailyLogs}
                 isDemoMode={isDemoMode}
+                backendStatus={backendStatus}
+                onBackendConnected={(info) => setBackendStatus(info)}
                 onUpdateProfile={handleUpdateProfile}
                 onResetAll={handleResetAll}
               />

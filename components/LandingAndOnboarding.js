@@ -44,7 +44,9 @@ window.BodyverseEntry = (function () {
     onGetStarted,
     onGoDashboard,
     onLaunchDemo,
-    onImportProfile
+    onImportProfile,
+    backendStatus,
+    onSelectServerProfile
   }) {
     const [previewSystem, setPreviewSystem] = useState('cardiovascular');
     const [existingModalOpen, setExistingModalOpen] = useState(false);
@@ -206,6 +208,33 @@ window.BodyverseEntry = (function () {
               </div>
               {importError && <div className="rounded-xl bv-badge-peach p-3 text-xs">{importError}</div>}
               <div className="space-y-3 text-xs">
+                {backendStatus?.connected && backendStatus.profiles?.length > 0 && (
+                  <div className="rounded-2xl bv-card-soft p-4 space-y-2">
+                    <div className="font-bold bv-text flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                      <span>Saved Profiles in Database</span>
+                    </div>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                      {backendStatus.profiles.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setExistingModalOpen(false);
+                            onSelectServerProfile && onSelectServerProfile(p.id);
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl bv-btn-secondary flex items-center justify-between"
+                        >
+                          <span>
+                            <strong className="bv-text">{p.name}</strong>
+                            <span className="bv-muted ml-2">({p.dailyLogsCount} days)</span>
+                          </span>
+                          <span className="text-[#35C6B0] font-bold">Open →</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="rounded-2xl bv-card-soft p-4 space-y-2">
                   <div className="font-bold bv-text">Restore from Backup (.json)</div>
                   <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bv-btn-secondary font-semibold cursor-pointer">

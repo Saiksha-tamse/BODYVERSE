@@ -18,7 +18,7 @@ window.BodyverseInsightsPages = (function () {
   const ALLERGY_OPTIONS = ['Nuts', 'Peanuts', 'Dairy / Lactose', 'Gluten / Wheat', 'Eggs', 'Fish / Seafood', 'Soy'];
   const SYMPTOM_OPTIONS = ['Cramps', 'Fatigue', 'Bloating', 'Headache', 'Mood changes', 'None'];
 
-  function ProfilePage({ profile, dailyLogs, isDemoMode, onUpdateProfile, onResetAll }) {
+  function ProfilePage({ profile, dailyLogs, isDemoMode, backendStatus, onBackendConnected, onUpdateProfile, onResetAll }) {
     const [form, setForm] = useState({
       name: profile?.name || '',
       age: profile?.age || 24,
@@ -56,6 +56,8 @@ window.BodyverseInsightsPages = (function () {
     const [pendingReport, setPendingReport] = useState(null);
     const [manualReportSummary, setManualReportSummary] = useState('');
     const [confirmReset, setConfirmReset] = useState(false);
+    const [apiUrlInput, setApiUrlInput] = useState(() => (window.BodyverseAPI ? window.BodyverseAPI.getSavedApiUrl() : ''));
+    const [apiCheckMsg, setApiCheckMsg] = useState('');
 
     const handleSave = (e) => {
       e.preventDefault();
@@ -407,12 +409,53 @@ window.BodyverseInsightsPages = (function () {
           </div>
         </form>
 
-        {/* Simple Privacy & Backup Bar (No Hackathon Demo Panel) */}
-        <div className="bv-card rounded-3xl p-5 space-y-3 text-xs">
-          <div className="font-bold bv-text text-sm">Data Privacy & Backup</div>
+        {/* Simple Privacy & Backup Bar + Backend Sync */}
+        <div className="bv-card rounded-3xl p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-bold bv-text text-sm">Data Privacy, Backend Sync & Backup</div>
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 ${
+              backendStatus?.connected ? 'bv-badge-teal' : 'bv-card-soft bv-muted'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${backendStatus?.connected ? 'bg-emerald-400' : 'bg-slate-400'}`} />
+              <span>{backendStatus?.connected ? 'SQLite Backend Connected' : 'Browser LocalStorage Only'}</span>
+            </span>
+          </div>
           <p className="bv-muted">
-            Your data ({dailyLogs.length} daily logs) is stored privately inside this browser’s LocalStorage. Because storage is browser-local, download a backup file if you plan to switch devices or clear browser data.
+            {backendStatus?.connected
+              ? `Your data (${dailyLogs.length} daily logs) is synced to the Python + SQLite backend database and cached locally in this browser.`
+              : `Your data (${dailyLogs.length} daily logs) is stored privately inside this browser’s LocalStorage. Run the Python backend locally or connect a deployed backend URL below to enable database sync.`}
           </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="url"
+              value={apiUrlInput}
+              onChange={(e) => setApiUrlInput(e.target.value)}
+              placeholder="Optional Backend URL (e.g., https://your-bodyverse-api.onrender.com)"
+              className="flex-1 px-3 py-2 rounded-xl bv-input"
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                if (!window.BodyverseAPI) return;
+                window.BodyverseAPI.setSavedApiUrl(apiUrlInput);
+                const health = await window.BodyverseAPI.checkHealth();
+                if (health.connected) {
+                  const profiles = await window.BodyverseAPI.listProfiles();
+                  const localState = window.BodyverseStorage.loadState();
+                  await window.BodyverseAPI.syncFullState(localState);
+                  onBackendConnected && onBackendConnected({ connected: true, profiles });
+                  setApiCheckMsg('Connected and synced to backend database!');
+                } else {
+                  onBackendConnected && onBackendConnected({ connected: false, profiles: [] });
+                  setApiCheckMsg('Could not reach backend URL — staying in Browser LocalStorage mode.');
+                }
+              }}
+              className="px-4 py-2 rounded-xl bv-btn-secondary font-bold"
+            >
+              Connect & Sync
+            </button>
+          </div>
+          {apiCheckMsg && <div className="text-[11px] font-semibold text-[#0F8B79] dark:text-[#35C6B0]">{apiCheckMsg}</div>}
           <div className="flex flex-wrap gap-2.5">
             <button type="button" onClick={handleExportJSON} className="px-4 py-2 rounded-xl bv-btn-secondary font-bold flex items-center gap-1.5">
               <Icon name="download" size={14} />
